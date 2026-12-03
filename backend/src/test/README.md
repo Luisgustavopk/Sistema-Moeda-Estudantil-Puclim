@@ -22,6 +22,7 @@ java/br/pucminas/puclim/
 | Transferências entre alunos | [PeerTransferIntegrationTest](java/br/pucminas/puclim/integration/PeerTransferIntegrationTest.java) | Vínculos, critérios e versões, aprovação/rejeição, privacidade, autorização, inativação, saldo na aprovação, replay e concorrência |
 | Vantagens | [AdvantageIntegrationTest](java/br/pucminas/puclim/integration/AdvantageIntegrationTest.java) | Upload, propriedade, edição, catálogo e desativação |
 | Cupons | [CouponIntegrationTest](java/br/pucminas/puclim/integration/CouponIntegrationTest.java) | Resgate concorrente, replay, códigos únicos, autorização e utilização única |
+| Históricos paginados | [HistoryIntegrationTest](java/br/pucminas/puclim/integration/HistoryIntegrationTest.java) | Limites, ordenação, busca, totais, titularidade, status, datas por fuso e exportação CSV em lotes |
 | Notificações | [NotificationIntegrationTest](java/br/pucminas/puclim/integration/NotificationIntegrationTest.java) | Confirmações de moedas para professor/aluno, destinatários e conteúdo MIME, entrega independente, retry sem rollback e e-mails de resgate com o mesmo código |
 | Contas persistidas | [AccountPersistenceTest](java/br/pucminas/puclim/persistence/AccountPersistenceTest.java) | Hash, vínculos, unicidades, saldo não negativo e chaves estrangeiras |
 | Extrato persistido | [LedgerPersistenceTest](java/br/pucminas/puclim/persistence/LedgerPersistenceTest.java) | Lançamentos pareados, motivo, soma do saldo e retenção após desativação |
@@ -38,7 +39,16 @@ java/br/pucminas/puclim/
 
 A organização dos templates, a configuração de horário e o caminho para novos tipos de e-mail estão em [E-mails de confirmação de moedas](../../../docs/email-notifications.md).
 
+O contrato paginado de extrato e cupons, os filtros e a exportação estão em
+[Históricos paginados](../../../docs/history-pagination.md). Os dois endpoints
+retornam `items` e metadados; a consulta de um cupom por código permanece singular.
+
 ## Executar
+
+Para testes selecionados, `python3 scripts/check.py backend --tests 'CpfValidationTest,CnpjValidationTest'`
+na raiz do projeto usa build isolado e resume os relatórios sem imprimir o log
+inteiro. Integração exige as três variáveis de banco dedicado; consulte o
+[guia do runner](../../../docs/development-workflow.md).
 
 Dentro de `backend/`, sem banco, execute:
 

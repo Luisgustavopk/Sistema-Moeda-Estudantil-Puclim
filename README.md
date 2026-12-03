@@ -210,6 +210,10 @@ Essas regras são implementadas nos serviços, com locks, idempotência e constr
 
 ## Executar o ambiente inicial
 
+Para conferir ferramentas e executar verificações selecionadas com saída curta,
+use `python3 scripts/check.py doctor`. O [guia de verificações](docs/development-workflow.md)
+documenta os comandos de frontend, testes Java e Playwright, logs e pré-requisitos.
+
 ### Pré-requisitos
 
 - JDK 25 (LTS), com `JAVA_HOME` apontando para o JDK.
@@ -251,6 +255,8 @@ Em Linux/macOS, use `export DB_PASSWORD='<senha>'` e `sh ./mvnw spring-boot:run`
 
 A API usa as contas cadastradas e professores cadastrados pela instituição. Não há conta administrativa padrão. O primeiro acesso do professor exige trocar a senha temporária. E-mails locais podem ser inspecionados no Mailpit em `http://localhost:8025`.
 
+O link **Esqueci minha senha** na entrada permite recuperar o acesso pelo e-mail cadastrado. Configure `PUBLIC_APP_URL` com a URL do frontend para que os links apontem ao ambiente correto. O link é válido por 30 minutos e tem uso único. Após definir a nova senha, entre novamente; as sessões anteriores são encerradas. A configuração SMTP existente também atende à recuperação. Veja [recuperação de senha e cupons com QR](docs/password-recovery-and-coupon-qr.md).
+
 Na conta de **Instituição de ensino**, abra **Professores** (`/empresa/professores`) e clique em **Cadastrar professor** para adicionar uma pessoa por vez. Informe nome, CPF, departamento, e-mail e login. O vínculo com a instituição e a cota do semestre são criados automaticamente. Após salvar, a janela mostra a senha temporária e permite **Cadastrar outro professor**. Entregue o acesso ao professor antes de fechar o resultado; a senha não é enviada automaticamente por e-mail. A importação por CSV continua disponível na mesma tela. O cadastro individual reutiliza as validações e o processamento da importação, sem mudança no banco.
 
 ### 3. Executar o frontend
@@ -279,6 +285,18 @@ Alterações da demonstração são preservadas neste navegador. Para recomeçar
 Para explicitar a integração, copie `frontend/.env.example` para `frontend/.env.local`, mantenha `VITE_DATA_MODE=api` e reinicie o Vite. `VITE_API_URL` define a base da API, por padrão `/api`. O proxy encaminha esse caminho ao backend em `http://localhost:8080`. Use `VITE_PROXY_TARGET` se a API estiver em outra porta.
 
 O proxy do Vite não faz parte do build de produção. O encaminhamento da API no ambiente publicado será definido durante a preparação da implantação.
+
+## Cupons por QR Code ou código
+
+Em **Meus cupons**, o aluno pode apresentar o código textual ou abrir **Mostrar QR Code** para um cupom válido. Na conta da empresa, **Conferir um cupom** mantém a digitação e acrescenta **Escanear QR Code** pela câmera e **Ler imagem do QR**. A leitura consulta os dados; o uso exige a confirmação existente. O QR contém somente o mesmo código do cupom, sem nome ou dados pessoais. A câmera funciona em HTTPS ou localhost e pede permissão somente ao clicar em **Ativar câmera**; digitação e imagem continuam disponíveis.
+
+## Extrato e cupons paginados
+
+Extrato, cupons e resgates da empresa usam paginação e filtros na API. Os indicadores
+consideram todos os resultados filtrados, e o CSV do extrato é gerado no servidor
+em lotes. Os endpoints de listagem retornam `items`, metadados de paginação e
+`summary`; a consulta e a confirmação de uso por código/QR mantêm seus contratos.
+Veja o [guia de paginação dos históricos](docs/history-pagination.md).
 
 ## Transferências entre alunos
 
