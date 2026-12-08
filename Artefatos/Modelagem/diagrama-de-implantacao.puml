@@ -1,0 +1,34 @@
+@startuml diagrama-de-implantacao
+skinparam monochrome true
+skinparam backgroundColor white
+skinparam defaultFontName "Liberation Sans"
+skinparam defaultFontSize 14
+skinparam titleFontSize 20
+skinparam footerFontSize 12
+skinparam footerFontColor black
+skinparam nodeBackgroundColor white
+skinparam shadowing false
+skinparam roundCorner 0
+skinparam linetype polyline
+skinparam nodesep 44
+skinparam ranksep 90
+top to bottom direction
+
+title Puclim — Implantação no ambiente local
+
+node "Máquina de desenvolvimento" as Host <<device>> {
+  node "Navegador\nSPA React" as Navegador <<executionEnvironment>>
+  node "Servidor Vite" as Vite <<executionEnvironment>>
+  node "JVM 25\nAPI REST Spring Boot\nOutbox integrada ao backend\n\n«artifact»\npuclim-0.0.1-SNAPSHOT.jar" as Backend <<executionEnvironment>>
+  node "Banco em contêiner Docker\nMySQL 8.4 ou MariaDB 11.4\nUm perfil do Compose por vez" as Banco <<executionEnvironment>>
+  node "Mailpit em contêiner Docker\nServidor SMTP local" as Mailpit <<executionEnvironment>>
+
+  Navegador -right- Vite : HTTP :5173
+  Vite -right- Backend : HTTP :8080\nProxy de /api
+  Backend -down- Banco : JDBC :3307
+  Backend -down- Mailpit : SMTP :1025
+  Banco -[hidden]right- Mailpit
+}
+
+center footer Portas locais padrão. O script local inicia o backend com spring-boot:run. O JAR é a versão empacotada.
+@enduml
