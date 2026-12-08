@@ -227,6 +227,26 @@ test('empresa cadastra foto, edita e preserva cupons emitidos', async ({
     .getByLabel('Descrição e instruções de uso')
     .fill('Um lanche e uma bebida para aproveitar no campus.')
   await page.getByLabel('Custo em Pucoins').fill('75')
+  const policy = page.getByLabel('Tipo de benefício')
+  await chooseOption(policy, 'DESCONTO_PERCENTUAL')
+  await page.getByLabel('Preço de referência (R$)').fill('20.50')
+  await chooseOption(policy, 'PROGRESSIVA')
+  const firstTier = page.getByRole('group', { name: 'Faixa 1', exact: true })
+  await firstTier.getByLabel('Mérito mínimo').fill('50')
+  await firstTier.getByLabel('Desconto em Pucoins').fill('10')
+  await page.getByRole('button', { name: 'Adicionar faixa' }).click()
+  const secondTier = page.getByRole('group', { name: 'Faixa 2', exact: true })
+  await secondTier.getByLabel('Mérito mínimo').fill('100')
+  await secondTier.getByLabel('Desconto em Pucoins').fill('20')
+  for (const width of [390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(secondTier.getByLabel('Desconto em Pucoins')).toBeVisible()
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true)
+  }
   await page
     .getByLabel('Foto da vantagem')
     .setInputFiles(
@@ -236,6 +256,14 @@ test('empresa cadastra foto, edita e preserva cupons emitidos', async ({
   await expect(
     page.getByRole('heading', { name: 'Lanche de boas ideias' }),
   ).toBeVisible()
+  await page
+    .getByRole('article')
+    .filter({ hasText: 'Lanche de boas ideias' })
+    .getByRole('link', { name: 'Editar' })
+    .click()
+  await expect(policy).toContainText('Desconto por faixas de mérito')
+  await expect(secondTier.getByLabel('Desconto em Pucoins')).toHaveValue('20')
+  await page.goto('/empresa/vantagens')
   const card = page
     .getByRole('article')
     .filter({ has: page.getByRole('heading', { name: 'Uma pausa com sabor' }) })

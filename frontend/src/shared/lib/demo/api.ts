@@ -6,6 +6,7 @@ import type {
 } from '@/shared/types/domain'
 import { digits } from '@/shared/utils/format'
 import { ApiError } from '../errors'
+import { demoAdvantageForRedemption, demoBenefitPreview } from './benefits'
 import { couponPage, statementCsv, transactionPage } from './history'
 import {
   addNotification,
@@ -379,6 +380,13 @@ export const demoApi: PuclimApi = {
           (value) => value.id === id && value.companyId === account.id,
         )
         if (!advantage) throw new ApiError('Vantagem não encontrada.', 404)
+        if (
+          input.cost !== advantage.cost ||
+          (input.benefitPolicy &&
+            JSON.stringify(input.benefitPolicy) !==
+              JSON.stringify(advantage.benefitPolicy))
+        )
+          advantage.benefitVersion = (advantage.benefitVersion ?? 1) + 1
         Object.assign(advantage, input)
         return advantage
       }
@@ -403,22 +411,40 @@ export const demoApi: PuclimApi = {
       else
         store.advantages = store.advantages.filter((value) => value.id !== id)
     }),
-  redeem: (id) =>
+  redemptionPreview: (id) =>
+    withStore((store) =>
+      demoBenefitPreview(
+        store,
+        currentAccount(store, ['ALUNO']),
+        demoAdvantageForRedemption(store, id),
+      ),
+    ),
+  redeem: (id, _requestKey, quote) =>
     withStore((store) => {
       const account = currentAccount(store, ['ALUNO'])
-      const advantage = store.advantages.find(
-        (value) => value.id === id && value.active,
+      const advantage = demoAdvantageForRedemption(store, id)
+      const { benefit, eligible } = demoBenefitPreview(
+        store,
+        account,
+        advantage,
       )
-      if (
-        !advantage ||
-        !store.accounts.some(
-          (value) => value.id === advantage.companyId && value.active,
+      if (!eligible)
+        throw new ApiError(
+          'Você ainda não atingiu o mérito exigido para este resgate.',
+          409,
         )
+      if (
+        quote &&
+        (quote.version !== benefit.version || quote.cost !== benefit.cost)
       )
-        throw new ApiError('Esta vantagem não está mais disponível.')
-      if (account.balance < advantage.cost)
+        throw new ApiError(
+          'As condições do resgate mudaram. Confira a prévia atualizada.',
+          409,
+        )
+      if (account.balance < benefit.cost)
         throw new ApiError(
           'Você ainda não tem saldo suficiente para este resgate.',
+          409,
         )
       let code: string
       do {
@@ -433,17 +459,18 @@ export const demoApi: PuclimApi = {
         companyId: advantage.companyId,
         companyName: advantage.companyName,
         advantageName: advantage.name,
-        cost: advantage.cost,
+        cost: benefit.cost,
+        benefit,
         date: new Date().toISOString(),
         status: 'VALIDO' as const,
       }
-      account.balance -= advantage.cost
+      account.balance -= benefit.cost
       store.coupons.unshift(coupon)
       ;(store.transactions[account.id] ||= []).unshift({
         id: coupon.id,
         date: coupon.date,
         kind: 'RESGATE',
-        amount: -advantage.cost,
+        amount: -benefit.cost,
         description: advantage.name,
         counterpart: advantage.companyName,
       })

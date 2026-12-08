@@ -4,5 +4,6 @@ export const vantagensApi = {
   save: api.saveAdvantage,
   remove: api.deleteAdvantage,
   redeem: api.redeem,
+  preview: api.redemptionPreview,
   uploadPhoto: api.uploadPhoto,
 }

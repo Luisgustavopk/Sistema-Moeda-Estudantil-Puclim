@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { mockDesignReview } from './design-round1-fixture'
-import { profile, ranks, mockGame } from './gamification-fixture'
+import { profile, ranks, mockGame, student } from './gamification-fixture'
 import { chooseOption } from './select-option'
 declare global {
   interface Window {
@@ -432,6 +432,17 @@ test('resgates alternam os sons, silêncio é respeitado e falha não celebra', 
   )
   let count = 0,
     fail = false
+  await page.route(
+    (url) => url.pathname === '/api/vantagens/adv/resgates/previa',
+    (route) =>
+      route.fulfill({
+        json: {
+          balance: student.balance,
+          eligible: true,
+          benefit: { type: 'CUSTO_FIXO', version: 1, baseCost: 10, cost: 10 },
+        },
+      }),
+  )
   await page.route(
     (url) => url.pathname === '/api/vantagens/adv/resgates',
     (route) =>

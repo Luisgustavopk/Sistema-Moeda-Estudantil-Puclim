@@ -95,9 +95,11 @@ export const remoteApi: PuclimApi = {
     ),
   deleteAdvantage: (id) =>
     http(`/vantagens/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-  redeem: (id, requestKey = crypto.randomUUID()) =>
+  redemptionPreview: (id) =>
+    http(`/vantagens/${encodeURIComponent(id)}/resgates/previa`),
+  redeem: (id, requestKey = crypto.randomUUID(), quote) =>
     http(`/vantagens/${encodeURIComponent(id)}/resgates`, {
-      ...body({}),
+      ...body({ quote }),
       headers: { 'Idempotency-Key': requestKey },
     }),
   coupons: (query = {}) =>

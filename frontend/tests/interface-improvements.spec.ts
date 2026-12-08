@@ -848,6 +848,36 @@ test('resgate preserva revisão, idempotência e envio único no clique duplo', 
   page,
 }) => {
   await setup(page)
+  const benefit = {
+    type: 'DESCONTO_MOEDAS',
+    version: 2,
+    baseCost: 200,
+    cost: 70,
+  }
+  await page.route(
+    (url) => url.pathname === '/api/vantagens',
+    (route) =>
+      route.fulfill({
+        json: historyJson(route, [
+          {
+            id: 'coffee',
+            companyId: 'company',
+            companyName: 'Café do Campus',
+            name: 'Café e pão de queijo',
+            description: 'Uma pausa no campus.',
+            cost: benefit.baseCost,
+            benefitPolicy: { type: benefit.type, discountCoins: 130 },
+            photo: '/images/coffee.jpg',
+            active: true,
+          },
+        ]),
+      }),
+  )
+  await page.route(
+    (url) => url.pathname === '/api/vantagens/coffee/resgates/previa',
+    (route) =>
+      route.fulfill({ json: { balance: 180, eligible: true, benefit } }),
+  )
   let requests = 0
   let release: () => void = () => {}
   const pending = new Promise<void>((resolve) => {
@@ -860,6 +890,9 @@ test('resgate preserva revisão, idempotência e envio único no clique duplo', 
       expect(route.request().headers()['idempotency-key']).toMatch(
         /^[\da-f-]{36}$/i,
       )
+      expect(route.request().postDataJSON()).toEqual({
+        quote: { version: benefit.version, cost: benefit.cost },
+      })
       await pending
       await route.fulfill({
         json: {
@@ -869,6 +902,7 @@ test('resgate preserva revisão, idempotência e envio único no clique duplo', 
           advantageName: 'Café e pão de queijo',
           companyName: 'Café do Campus',
           cost: 70,
+          benefit,
           status: 'VALIDO',
           date: '2026-11-03T12:00:00Z',
         },

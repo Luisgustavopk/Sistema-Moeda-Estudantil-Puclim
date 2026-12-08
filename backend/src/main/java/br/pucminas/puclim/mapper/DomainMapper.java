@@ -15,11 +15,11 @@ public final class DomainMapper {
 
     public static AdvantageResponse advantage(Advantage v) {
         return new AdvantageResponse(v.id, v.company.id, v.company.account.name, v.name, v.description, v.photo, v.category,
-                v.cost, v.active);
+                v.cost, v.active, v.policy());
     }
 
     public static CouponResponse coupon(Coupon c) {
         return new CouponResponse(c.id, c.advantage.id, c.code, c.student.id, c.studentName, c.company.id, c.companyName,
-                c.advantageName, c.cost, c.date, c.status, c.usedAt);
+                c.advantageName, c.cost, c.date, c.status, c.usedAt, c.benefitSnapshot);
     }
 }

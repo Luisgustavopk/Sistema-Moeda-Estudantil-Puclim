@@ -19,6 +19,7 @@ import { useAction } from '@/shared/hooks/use-action'
 import { useToast } from '@/shared/hooks/toast-context'
 import { dateTime } from '@/shared/utils/format'
 import { CouponQrScanner } from '../components/CouponQrScanner'
+import { BenefitConditions } from '../components/BenefitConditions'
 import { couponCodeFromImage } from '../qr'
 import { Pagination } from '@/shared/components/ui/Pagination'
 import { Select } from '@/shared/components/ui/Select'
@@ -225,6 +226,7 @@ export function CheckCouponPage() {
                 <span>Resgate</span>
                 <strong>{dateTime(result.date)}</strong>
               </div>
+              <BenefitConditions benefit={result.benefit} />
               <div className="summary-line">
                 <span>Status</span>
                 <span

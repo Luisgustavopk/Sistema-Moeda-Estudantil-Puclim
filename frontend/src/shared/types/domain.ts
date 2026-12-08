@@ -69,6 +69,43 @@ export interface ProfileUpdate {
   phone?: string
   description?: string
 }
+export type BenefitPolicyType =
+  | 'CUSTO_FIXO'
+  | 'DESCONTO_MOEDAS'
+  | 'DESCONTO_PERCENTUAL'
+  | 'BRINDE'
+  | 'PROGRESSIVA'
+  | 'MERITO'
+
+export interface BenefitPolicyConfig {
+  type: BenefitPolicyType
+  discountCoins?: number
+  minimumMerit?: number
+  percentage?: number
+  referencePrice?: number
+  gift?: string
+  tiers?: { minimumMerit: number; discountCoins: number }[]
+}
+
+export interface BenefitSnapshot {
+  type: BenefitPolicyType
+  version: number
+  baseCost: number
+  cost: number
+  percentage?: number
+  referencePrice?: number
+  monetaryDiscount?: number
+  gift?: string
+}
+
+export interface RedemptionPreview {
+  balance: number
+  eligible: boolean
+  benefit: BenefitSnapshot
+}
+
+export type RedemptionQuote = Pick<BenefitSnapshot, 'version' | 'cost'>
+
 export interface Advantage {
   id: string
   companyId: string
@@ -79,10 +116,17 @@ export interface Advantage {
   category: Category
   cost: number
   active: boolean
+  benefitPolicy?: BenefitPolicyConfig
 }
 export type AdvantageInput = Pick<
   Advantage,
-  'name' | 'description' | 'photo' | 'category' | 'cost' | 'active'
+  | 'name'
+  | 'description'
+  | 'photo'
+  | 'category'
+  | 'cost'
+  | 'active'
+  | 'benefitPolicy'
 >
 export interface Transaction {
   id: string
@@ -119,6 +163,7 @@ export interface Coupon {
   date: string
   status: 'VALIDO' | 'UTILIZADO' | 'DOADO'
   usedAt?: string
+  benefit?: BenefitSnapshot | null
 }
 export interface HistoryQuery {
   page?: number
@@ -207,7 +252,12 @@ export interface PuclimApi {
   uploadPhoto(file: File): Promise<string>
   saveAdvantage(input: AdvantageInput, id?: string): Promise<Advantage>
   deleteAdvantage(id: string): Promise<void>
-  redeem(id: string, requestKey?: string): Promise<Coupon>
+  redemptionPreview(id: string): Promise<RedemptionPreview>
+  redeem(
+    id: string,
+    requestKey?: string,
+    quote?: RedemptionQuote,
+  ): Promise<Coupon>
   coupons(query?: CouponQuery): Promise<CouponPage>
   checkCoupon(code: string): Promise<Coupon>
   useCoupon(code: string): Promise<Coupon>

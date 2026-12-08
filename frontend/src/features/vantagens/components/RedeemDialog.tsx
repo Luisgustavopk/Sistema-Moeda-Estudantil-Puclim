@@ -1,17 +1,25 @@
 import { CheckCircle2, Ticket } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { Link } from 'react-router'
-import type { Advantage, Coupon } from '@/shared/types/domain'
+import type {
+  Advantage,
+  Coupon,
+  RedemptionPreview,
+  RedemptionQuote,
+} from '@/shared/types/domain'
 import { useAuth } from '@/features/auth/hooks/auth-context'
+import { BenefitConditions } from '@/features/cupons/components/BenefitConditions'
 import { vantagensApi } from '../api/vantagens.api'
 import { AdvantagePhoto } from './AdvantageCard'
 import { Modal } from '@/shared/components/ui/Modal'
 import { Button } from '@/shared/components/ui/Button'
-import { ErrorNotice } from '@/shared/components/ui/Feedback'
+import { ErrorNotice, QueryState } from '@/shared/components/ui/Feedback'
 import { Coin } from '@/shared/components/ui/Brand'
 import { number } from '@/shared/utils/format'
 import { useAction } from '@/shared/hooks/use-action'
 import { DATA_MODE } from '@/shared/lib/http'
+import { ApiError } from '@/shared/lib/errors'
 import {
   primeConfirmation,
   celebrateSuccess,
@@ -25,42 +33,62 @@ export function RedeemDialog({
   onClose: () => void
 }) {
   const { user } = useAuth()
-  const [step, setStep] = useState<'detail' | 'confirm' | 'success'>('detail')
+  const [confirmation, setConfirmation] = useState<RedemptionPreview | null>(
+    null,
+  )
   const [coupon, setCoupon] = useState<Coupon | null>(null)
   const submitting = useRef(false)
-  const requestKey = useRef(crypto.randomUUID())
-  const action = useAction(() =>
-    vantagensApi.redeem(advantage.id, requestKey.current),
+  const [requestKey] = useState(() => crypto.randomUUID())
+  const preview = useQuery({
+    queryKey: ['redemption-preview', user?.id, advantage.id],
+    queryFn: () => vantagensApi.preview(advantage.id),
+    enabled: !coupon,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: false,
+    retry: false,
+  })
+  const action = useAction((quote: RedemptionQuote) =>
+    vantagensApi.redeem(advantage.id, requestKey, quote),
   )
-  const balance = user?.balance || 0
+  const displayed = confirmation ?? preview.data
+  const cost = displayed?.benefit.cost ?? advantage.cost
+  const missing = displayed ? Math.max(0, cost - displayed.balance) : 0
+  const canContinue = displayed?.eligible && missing === 0
+
   const submit = async () => {
-    if (submitting.current) return
+    if (!confirmation || submitting.current) return
     submitting.current = true
     primeConfirmation()
     try {
-      const confirmed = await action.mutateAsync(undefined)
+      const confirmed = await action.mutateAsync({
+        version: confirmation.benefit.version,
+        cost: confirmation.benefit.cost,
+      })
       setCoupon(confirmed)
-      setStep('success')
       celebrateSuccess('redemption', confirmed.id)
-    } catch {
-      /* O erro é exibido no diálogo. */
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) {
+        setConfirmation(null)
+        void preview.refetch()
+      }
     } finally {
       submitting.current = false
     }
   }
+
   return (
     <Modal
       title={
-        step === 'success'
+        coupon
           ? 'Sua conquista virou vantagem!'
-          : step === 'confirm'
+          : confirmation
             ? 'Vamos confirmar seu resgate?'
             : advantage.name
       }
       onClose={onClose}
       busy={action.isPending}
     >
-      {step === 'success' && coupon ? (
+      {coupon ? (
         <>
           <div className="check-hero">
             <span className="check-icon">
@@ -72,6 +100,7 @@ export function RedeemDialog({
           <div className="coupon-code" style={{ textAlign: 'center' }}>
             {coupon.code}
           </div>
+          <BenefitConditions benefit={coupon.benefit} />
           <p className="notice notice-info">
             {DATA_MODE === 'demo'
               ? 'Cupom salvo. As notificações do aluno e do parceiro foram simuladas, sem envio de e-mail real.'
@@ -89,7 +118,32 @@ export function RedeemDialog({
         </>
       ) : (
         <>
-          {step === 'detail' && (
+          {confirmation ? (
+            <>
+              <p className="muted">
+                Você está resgatando <strong>{advantage.name}</strong>,
+                oferecida por {advantage.companyName}.
+              </p>
+              <div className="summary-box">
+                <div className="summary-line">
+                  <span>Seu saldo atual</span>
+                  <strong>{number(confirmation.balance)} Pucoins</strong>
+                </div>
+                <div className="summary-line">
+                  <span>Custo do resgate</span>
+                  <strong className="negative">−{number(cost)} Pucoins</strong>
+                </div>
+                <div className="summary-line">
+                  <span>Saldo após o resgate</span>
+                  <strong>{number(confirmation.balance - cost)} Pucoins</strong>
+                </div>
+              </div>
+              <p className="small muted">
+                Um cupom com código único ficará disponível na sua conta para
+                uso presencial.
+              </p>
+            </>
+          ) : (
             <>
               <AdvantagePhoto
                 src={advantage.photo}
@@ -99,63 +153,57 @@ export function RedeemDialog({
               <span className="badge badge-gold">{advantage.category}</span>
               <p className="detail-description">{advantage.description}</p>
               <p className="small muted">
-                Oferecido por <strong>{advantage.companyName}</strong>
+                Oferecida por <strong>{advantage.companyName}</strong>
               </p>
-              <p className="price" style={{ marginTop: 14 }}>
-                <Coin />
-                {number(advantage.cost)} Pucoins
-              </p>
+              {displayed?.eligible && (
+                <p className="price" style={{ marginTop: 14 }}>
+                  <Coin />
+                  {number(cost)} Pucoins
+                </p>
+              )}
+              <QueryState
+                loading={preview.isFetching}
+                error={preview.error}
+                retry={preview.refetch}
+              />
             </>
           )}
-          {step === 'confirm' && (
-            <>
-              <p className="muted">
-                Você está resgatando <strong>{advantage.name}</strong>,
-                oferecida por {advantage.companyName}.
-              </p>
-              <div className="summary-box">
-                <div className="summary-line">
-                  <span>Seu saldo atual</span>
-                  <strong>{number(balance)} Pucoins</strong>
-                </div>
-                <div className="summary-line">
-                  <span>Custo do resgate</span>
-                  <strong className="negative">
-                    −{number(advantage.cost)} Pucoins
-                  </strong>
-                </div>
-                <div className="summary-line">
-                  <span>Saldo após o resgate</span>
-                  <strong>{number(balance - advantage.cost)} Pucoins</strong>
-                </div>
-              </div>
-              <p className="small muted">
-                Um cupom com código único ficará disponível na sua conta para
-                uso presencial.
-              </p>
-            </>
+          {displayed?.eligible && (
+            <BenefitConditions benefit={displayed.benefit} />
           )}
           <ErrorNotice error={action.error} />
-          {balance < advantage.cost && (
-            <p className="notice notice-info" style={{ marginTop: 17 }}>
-              Você precisa de mais {number(advantage.cost - balance)} Pucoins
-              para resgatar esta vantagem.
+          {displayed && !displayed.eligible && (
+            <p className="notice notice-info" role="status">
+              Você ainda não atingiu o mérito exigido para este resgate.
+            </p>
+          )}
+          {displayed?.eligible && missing > 0 && (
+            <p className="notice notice-info" role="status">
+              Você precisa de mais {number(missing)} Pucoins para resgatar esta
+              vantagem.
             </p>
           )}
           <div className="form-actions">
             <Button
               variant="secondary"
               disabled={action.isPending}
-              onClick={step === 'confirm' ? () => setStep('detail') : onClose}
+              onClick={confirmation ? () => setConfirmation(null) : onClose}
             >
-              {step === 'confirm' ? 'Voltar' : 'Agora não'}
+              {confirmation ? 'Voltar' : 'Agora não'}
             </Button>
             <Button
-              disabled={balance < advantage.cost}
+              disabled={
+                !canContinue ||
+                (!confirmation && (preview.isFetching || !!preview.error))
+              }
               loading={action.isPending}
-              onClick={step === 'detail' ? () => setStep('confirm') : submit}
+              onClick={
+                confirmation
+                  ? submit
+                  : () => setConfirmation(preview.data ?? null)
+              }
             >
-              {step === 'detail' ? 'Quero resgatar' : 'Confirmar resgate'}
+              {confirmation ? 'Confirmar resgate' : 'Quero resgatar'}
             </Button>
           </div>
         </>

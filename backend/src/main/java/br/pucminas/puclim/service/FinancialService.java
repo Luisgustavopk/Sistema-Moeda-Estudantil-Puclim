@@ -1,7 +1,10 @@
 package br.pucminas.puclim.service;
 
+import br.pucminas.puclim.benefit.BenefitService;
+import br.pucminas.puclim.dto.request.RedemptionRequest;
 import br.pucminas.puclim.dto.request.TransferRequest;
 import br.pucminas.puclim.dto.response.CouponResponse;
+import br.pucminas.puclim.dto.response.RedemptionPreview;
 import br.pucminas.puclim.dto.response.TransactionResponse;
 
 import br.pucminas.puclim.entity.*;
@@ -15,6 +18,7 @@ import java.util.*;
 import java.time.*;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.text.NumberFormat;
 
 @Service
 @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
@@ -32,11 +36,12 @@ public class FinancialService {
     private final OutboxService outbox;
     private final CoinTransferEmailTemplates transferEmails;
     private final org.springframework.context.ApplicationEventPublisher events;
+    private final BenefitService benefits;
 
     public FinancialService(AccountService i, StudentRepository s, TeacherRepository t, AdvantageRepository v,
             CouponRepository c, LedgerEntryRepository l, SemesterCreditRepository sc, OperationRepository o,
             OutboxService n, CoinTransferEmailTemplates transferEmails,
-            org.springframework.context.ApplicationEventPublisher events) {
+            org.springframework.context.ApplicationEventPublisher events, BenefitService benefits) {
         identity = i;
         students = s;
         teachers = t;
@@ -48,6 +53,7 @@ public class FinancialService {
         outbox = n;
         this.transferEmails = transferEmails;
         this.events = events;
+        this.benefits = benefits;
     }
 
     public Map<String, Account> lockAccounts(String... ids) {
@@ -144,7 +150,17 @@ public class FinancialService {
         return DomainMapper.transaction(sent);
     }
 
-    public CouponResponse redeem(String id, String key) {
+    @Transactional(readOnly = true)
+    public RedemptionPreview redemptionPreview(String id) {
+        Account student = identity.require("ALUNO");
+        Advantage advantage = advantages.findById(id).orElseThrow(ApiException::missing);
+        if (!advantage.active || !advantage.company.account.active)
+            throw new ApiException(409, "Vantagem indisponível.");
+        var result = benefits.calculate(advantage, student.id);
+        return new RedemptionPreview(student.balance, result.eligible(), result.benefit());
+    }
+
+    public CouponResponse redeem(String id, String key, RedemptionRequest.Quote quote) {
         Account authenticated = identity.require("ALUNO");
         Advantage initial = advantages.findById(id).orElseThrow(ApiException::missing);
         var locked = lockAccounts(authenticated.id, initial.company.id);
@@ -157,6 +173,12 @@ public class FinancialService {
         entityManager.refresh(advantage, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
         if (!studentAccount.active || !companyAccount.active || !advantage.active)
             throw new ApiException(409, "Vantagem indisponível.");
+        var result = benefits.calculate(advantage, studentAccount.id);
+        if (!result.eligible())
+            throw new ApiException(409, "Você ainda não atingiu o mérito exigido para este resgate.");
+        var benefit = result.benefit();
+        if (quote != null && (benefit.version() != quote.version() || benefit.cost() != quote.cost()))
+            throw new ApiException(409, "As condições do resgate mudaram. Confira a prévia atualizada.");
         Student student = students.findById(studentAccount.id).orElseThrow(ApiException::missing);
         Coupon c = new Coupon();
         c.advantage = advantage;
@@ -165,13 +187,21 @@ public class FinancialService {
         c.advantageName = advantage.name;
         c.companyName = companyAccount.name;
         c.studentName = studentAccount.name;
-        c.cost = advantage.cost;
+        c.cost = benefit.cost();
+        c.benefitSnapshot = benefit;
         entry(studentAccount, "RESGATE", -c.cost, c.advantageName, c.companyName, null, c.id);
         coupons.save(c);
         remember(studentAccount, key, fp, "REDEEM", c.id);
         String detail = "Vantagem: " + c.advantageName + "\nEmpresa: " + c.companyName + "\nCódigo: " + c.code
                 + "\nData: " + c.date
                 + "\nApresente este código no atendimento da empresa. O cupom pode ser utilizado uma única vez.";
+        if (benefit.cost() != benefit.baseCost())
+            detail += "\nCusto do resgate: " + benefit.cost() + " Pucoins";
+        if (benefit.monetaryDiscount() != null)
+            detail += "\nDesconto em reais: " + NumberFormat.getCurrencyInstance(Locale.forLanguageTag("pt-BR"))
+                    .format(benefit.monetaryDiscount());
+        if (benefit.gift() != null)
+            detail += "\nBrinde: " + benefit.gift();
         outbox.enqueue(studentAccount, "Seu cupom Puclim", detail);
         outbox.enqueue(companyAccount, "Novo resgate no Puclim", "Aluno: " + c.studentName + "\n" + detail);
         events.publishEvent(new GamificationEvents.AdvantageRedeemed(student.id, c.id));

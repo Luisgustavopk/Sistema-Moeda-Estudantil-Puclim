@@ -3,11 +3,13 @@ import { ArrowLeft, ImagePlus, Save } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import type { z } from 'zod'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router'
 import { vantagensApi } from '../api/vantagens.api'
-import { advantageSchema } from '../schemas/vantagem.schema'
+import {
+  advantageSchema,
+  type AdvantageFormValues,
+} from '../schemas/vantagem.schema'
 import { useAuth } from '@/features/auth/hooks/auth-context'
 import { useAction } from '@/shared/hooks/use-action'
 import { useToast } from '@/shared/hooks/toast-context'
@@ -20,7 +22,7 @@ import {
   EmptyState,
 } from '@/shared/components/ui/Feedback'
 import { AdvantagePhoto } from '../components/AdvantageCard'
-type Values = z.infer<typeof advantageSchema>
+import { BenefitPolicyFields } from '../components/BenefitPolicyFields'
 export function AdvantageFormPage() {
   const { id } = useParams()
   const { user } = useAuth()
@@ -36,7 +38,7 @@ export function AdvantageFormPage() {
   })
   const advantage = query.data?.find((item) => item.id === id)
   const previewPhoto = preview || advantage?.photo || ''
-  const form = useForm<Values>({
+  const form = useForm<AdvantageFormValues>({
     resolver: zodResolver(advantageSchema),
     defaultValues: {
       name: '',
@@ -45,11 +47,16 @@ export function AdvantageFormPage() {
       cost: 100,
       category: 'Alimentação',
       active: true,
+      benefitPolicy: { type: 'CUSTO_FIXO' },
     },
   })
   const { reset } = form
   useEffect(() => {
-    if (advantage) reset(advantage)
+    if (advantage)
+      reset({
+        ...advantage,
+        benefitPolicy: advantage.benefitPolicy ?? { type: 'CUSTO_FIXO' },
+      })
   }, [advantage, reset])
   useEffect(
     () => () => {
@@ -57,7 +64,7 @@ export function AdvantageFormPage() {
     },
     [preview],
   )
-  const action = useAction(async (values: Values) => {
+  const action = useAction(async (values: AdvantageFormValues) => {
     const photo = file ? await vantagensApi.uploadPhoto(file) : values.photo
     return vantagensApi.save({ ...values, photo }, id)
   })
@@ -156,6 +163,7 @@ export function AdvantageFormPage() {
           <Field
             id="cost"
             label="Custo em Pucoins"
+            hint="Valor antes dos descontos da política de benefício."
             error={errors.cost?.message}
           >
             <input
@@ -167,6 +175,7 @@ export function AdvantageFormPage() {
               aria-invalid={!!errors.cost}
             />
           </Field>
+          <BenefitPolicyFields form={form} />
           <Field
             id="photo"
             label="Foto da vantagem"
@@ -225,8 +234,8 @@ export function AdvantageFormPage() {
           </label>
           {id && (
             <p className="notice notice-info full">
-              Alterações de nome e custo valem para os próximos resgates. Cupons
-              já emitidos mantêm os dados originais.
+              Alterações de nome, custo e benefício valem para os próximos
+              resgates. Cupons já emitidos mantêm os dados originais.
             </p>
           )}
           <div className="full">

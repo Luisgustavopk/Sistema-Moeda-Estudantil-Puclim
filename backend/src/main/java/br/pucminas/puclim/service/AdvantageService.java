@@ -8,6 +8,7 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import br.pucminas.puclim.benefit.BenefitService;
 import br.pucminas.puclim.entity.Account;
 import br.pucminas.puclim.entity.Advantage;
 import br.pucminas.puclim.entity.ImageAsset;
@@ -23,11 +24,13 @@ public class AdvantageService {
     private final AccountService identity;
     private final AdvantageRepository advantages;
     private final ImageAssetRepository images;
+    private final BenefitService benefits;
 
-    public AdvantageService(AccountService a, AdvantageRepository v, ImageAssetRepository i) {
+    public AdvantageService(AccountService a, AdvantageRepository v, ImageAssetRepository i, BenefitService benefits) {
         identity = a;
         advantages = v;
         images = i;
+        this.benefits = benefits;
     }
 
     @Transactional(readOnly = true)
@@ -55,6 +58,9 @@ public class AdvantageService {
         Advantage v = id == null ? new Advantage() : advantages.lock(id).orElseThrow(ApiException::missing);
         if (id != null && !v.company.id.equals(company.id))
             throw ApiException.forbidden();
+        var policy = benefits.normalize(input.benefitPolicy() == null ? v.policy() : input.benefitPolicy(), input.cost());
+        if (id != null && (v.cost != input.cost() || !v.policy().equals(policy)))
+            v.benefitVersion = Math.incrementExact(v.benefitVersion);
         v.company = company;
         v.name = input.name().trim();
         v.description = input.description().trim();
@@ -62,6 +68,7 @@ public class AdvantageService {
         v.category = input.category();
         v.cost = input.cost();
         v.active = input.active();
+        v.benefitPolicy = policy;
         advantages.save(v);
         return DomainMapper.advantage(v);
     }

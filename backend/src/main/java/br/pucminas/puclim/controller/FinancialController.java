@@ -1,11 +1,15 @@
 package br.pucminas.puclim.controller;
 
+import br.pucminas.puclim.dto.request.RedemptionRequest;
 import br.pucminas.puclim.dto.request.TransferRequest;
 import br.pucminas.puclim.dto.response.CouponResponse;
+import br.pucminas.puclim.dto.response.RedemptionPreview;
 import br.pucminas.puclim.dto.response.TransactionResponse;
 
 import br.pucminas.puclim.dto.response.HistoryPageResponse;
 
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -36,9 +40,15 @@ public class FinancialController {
         return finance.transfer(input, key);
     }
 
+    @GetMapping("/vantagens/{id}/resgates/previa")
+    ResponseEntity<RedemptionPreview> redemptionPreview(@PathVariable String id) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(finance.redemptionPreview(id));
+    }
+
     @PostMapping("/vantagens/{id}/resgates")
-    CouponResponse redeem(@PathVariable String id, @RequestHeader(value = "Idempotency-Key", required = false) String key) {
-        return finance.redeem(id, key);
+    CouponResponse redeem(@PathVariable String id, @RequestHeader(value = "Idempotency-Key", required = false) String key,
+            @Valid @RequestBody(required = false) RedemptionRequest request) {
+        return finance.redeem(id, key, request == null ? null : request.quote());
     }
 
     @GetMapping("/cupons")

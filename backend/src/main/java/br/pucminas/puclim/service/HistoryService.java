@@ -124,7 +124,7 @@ public class HistoryService {
         query.select(cb.construct(CouponResponse.class, row.get("id"), row.get("advantage").get("id"),
                 row.get("code"), row.get("student").get("id"), row.get("studentName"), row.get("company").get("id"),
                 row.get("companyName"), row.get("advantageName"), row.get("cost"), row.get("date"),
-                row.get("status"), row.get("usedAt")))
+                row.get("status"), row.get("usedAt"), row.get("benefitSnapshot")))
                 .where(couponWhere(cb, row, owner, student, text, state))
                 .orderBy(cb.desc(row.get("date")), cb.desc(row.get("id")));
         var items = entities.createQuery(query).setFirstResult(page * size).setMaxResults(size).getResultList();

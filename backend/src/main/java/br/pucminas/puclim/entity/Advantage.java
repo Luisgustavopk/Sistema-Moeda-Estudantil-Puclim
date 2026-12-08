@@ -2,7 +2,10 @@ package br.pucminas.puclim.entity;
 
 import java.util.UUID;
 
+import br.pucminas.puclim.benefit.BenefitConverters;
+import br.pucminas.puclim.benefit.BenefitPolicyConfig;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
@@ -27,4 +30,13 @@ public class Advantage {
     public String category;
     public long cost;
     public boolean active = true;
+    @Convert(converter = BenefitConverters.Policy.class)
+    @Column(length = 4096)
+    public BenefitPolicyConfig benefitPolicy;
+    @Column(nullable = false)
+    public int benefitVersion = 1;
+
+    public BenefitPolicyConfig policy() {
+        return benefitPolicy == null ? BenefitPolicyConfig.FIXED : benefitPolicy;
+    }
 }

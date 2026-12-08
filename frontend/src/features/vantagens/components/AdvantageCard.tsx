@@ -33,6 +33,11 @@ export function AdvantageCard({
   balance: number
   onSelect: (advantage: Advantage) => void
 }) {
+  const policy = advantage.benefitPolicy?.type
+  const variableCost =
+    policy === 'DESCONTO_MOEDAS' ||
+    policy === 'PROGRESSIVA' ||
+    policy === 'MERITO'
   return (
     <article className="card offer-card">
       <div className="offer-image">
@@ -47,10 +52,11 @@ export function AdvantageCard({
           <span className="price">
             <Coin size={21} />
             {number(advantage.cost)} <span className="sr-only">Pucoins</span>
+            {variableCost && <small className="muted">custo-base</small>}
           </span>
           <Button onClick={() => onSelect(advantage)}>Ver detalhes</Button>
         </div>
-        {balance < advantage.cost && (
+        {!variableCost && balance < advantage.cost && (
           <span className="small muted" style={{ marginTop: 12 }}>
             Faltam {number(advantage.cost - balance)} Pucoins para resgatar.
           </span>

@@ -15,7 +15,7 @@ export interface DemoStore {
   accounts: Account[]
   credentials: Record<string, Credential>
   transactions: Record<string, Transaction[]>
-  advantages: Advantage[]
+  advantages: (Advantage & { benefitVersion?: number })[]
   coupons: Coupon[]
   notifications: Record<string, Notification[]>
 }

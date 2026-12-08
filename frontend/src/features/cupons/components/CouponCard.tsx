@@ -7,6 +7,7 @@ import { Button } from '@/shared/components/ui/Button'
 import { useToast } from '@/shared/hooks/toast-context'
 import { DonateCoupon } from '@/features/gamificacao/DonateCoupon'
 import { Modal } from '@/shared/components/ui/Modal'
+import { BenefitConditions } from './BenefitConditions'
 export function CouponCard({ coupon }: { coupon: Coupon }) {
   const [copied, setCopied] = useState(false)
   const [showQr, setShowQr] = useState(false)
@@ -30,6 +31,7 @@ export function CouponCard({ coupon }: { coupon: Coupon }) {
         </div>
       </div>
       <p className="coupon-code">{coupon.code}</p>
+      <BenefitConditions benefit={coupon.benefit} />
       <p className="small muted">
         {coupon.status === 'VALIDO'
           ? 'Apresente o QR Code ou este código no atendimento presencial.'

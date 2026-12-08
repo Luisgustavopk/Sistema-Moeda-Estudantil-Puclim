@@ -4,7 +4,10 @@ import java.time.Instant;
 import java.util.Locale;
 import java.util.UUID;
 
+import br.pucminas.puclim.benefit.BenefitConverters;
+import br.pucminas.puclim.benefit.BenefitSnapshot;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
@@ -39,4 +42,7 @@ public class Coupon {
     @Column(nullable = false, length = 20)
     public String status = "VALIDO";
     public Instant usedAt;
+    @Convert(converter = BenefitConverters.Snapshot.class)
+    @Column(length = 1024)
+    public BenefitSnapshot benefitSnapshot;
 }
