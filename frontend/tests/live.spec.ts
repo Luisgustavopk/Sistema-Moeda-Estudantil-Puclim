@@ -137,6 +137,7 @@ test('US01–US20: cadastro, importação, transferência, catálogo, resgate e 
     .getByLabel('Descrição e instruções de uso')
     .fill('Apresente seu cupom para receber um café no balcão.')
   await page.getByLabel('Custo em Pucoins').fill('200')
+  await page.getByLabel('Validade do cupom (dias)').fill('7')
   await chooseOption(page.getByLabel('Tipo de benefício'), 'DESCONTO_MOEDAS')
   await page.getByLabel('Desconto em Pucoins').fill('80')
   await page.locator('input[type=file]').setInputFiles({
@@ -153,23 +154,85 @@ test('US01–US20: cadastro, importação, transferência, catálogo, resgate e 
 
   await login(page, `aluno${suffix}`)
   await expect(page).toHaveURL((url) => url.pathname === '/aluno')
-  await page.goto('/aluno/catalogo')
-  const card = page
-    .locator('article')
-    .filter({ hasText: `Café Live ${suffix}` })
-  await card.getByRole('button').click()
-  await page.getByRole('button', { name: 'Quero resgatar' }).click()
-  await expect(page.getByRole('dialog').getByText('−120 Pucoins')).toBeVisible()
-  await page.getByRole('button', { name: 'Confirmar resgate' }).click()
+  async function redeemOffer() {
+    await page.goto('/aluno/catalogo')
+    await page
+      .locator('article')
+      .filter({ hasText: `Café Live ${suffix}` })
+      .getByRole('button')
+      .click()
+    await page.getByRole('button', { name: 'Quero resgatar' }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByText('−120 Pucoins')).toBeVisible()
+    await expect(
+      dialog.getByText('Válido por 7 dias após o resgate.'),
+    ).toBeVisible()
+    await page.getByRole('button', { name: 'Confirmar resgate' }).click()
+    await expect(
+      dialog.getByRole('heading', { name: 'Sua conquista virou vantagem!' }),
+    ).toBeVisible()
+    const code = await dialog.locator('.coupon-code').innerText()
+    await page.getByRole('link', { name: 'Ver meus cupons' }).click()
+    return code
+  }
+  const canceledCode = await redeemOffer()
+  const canceled = page.getByRole('article').filter({ hasText: canceledCode })
+  await expect(canceled.getByText(/^Validade até /)).toBeVisible()
+  const later = page
+    .getByRole('region', { name: 'Nova personalização' })
+    .getByRole('button', { name: 'Depois', exact: true })
+  await expect
+    .poll(() =>
+      later.evaluateAll((buttons) => {
+        const button = buttons[0] as HTMLButtonElement | undefined
+        if (!button) return true
+        if (!button.disabled) button.click()
+        return false
+      }),
+    )
+    .toBe(true)
+  await page.setViewportSize({ width: 390, height: 844 })
+  const darkMode = page.getByRole('button', { name: 'Ativar modo escuro' })
+  if (await darkMode.isVisible()) await darkMode.click()
+  await canceled
+    .getByRole('button', { name: 'Cancelar resgate', exact: true })
+    .click()
+  const cancelDialog = page.getByRole('dialog', {
+    name: 'Cancelar este resgate?',
+  })
+  await expect(cancelDialog).toContainText('120 Pucoins de volta no saldo')
+  await page.setViewportSize({ width: 768, height: 900 })
   await expect(
-    page.getByRole('heading', { name: 'Sua conquista virou vantagem!' }),
+    cancelDialog.getByRole('button', { name: 'Manter cupom' }),
   ).toBeVisible()
-  const code = await page.locator('.modal .coupon-code').innerText()
-  await page.getByRole('link', { name: 'Ver meus cupons' }).click()
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true)
+  await cancelDialog
+    .getByRole('button', { name: 'Confirmar cancelamento' })
+    .click()
+  await expect(
+    canceled.getByText('120 Pucoins devolvidos ao saldo.'),
+  ).toBeVisible()
+  await expect(
+    canceled.getByRole('button', { name: 'Mostrar QR Code' }),
+  ).toHaveCount(0)
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.getByRole('button', { name: 'Cancelados', exact: true }).click()
+  await expect(canceled).toBeVisible()
+
+  const code = await redeemOffer()
   await expect(page.getByText(code, { exact: true })).toBeVisible()
   await page.reload()
   await expect(page.getByText(code, { exact: true })).toBeVisible()
-  await expect(page.getByText('Desconto de 80 Pucoins.')).toBeVisible()
+  await expect(
+    page
+      .getByRole('article')
+      .filter({ hasText: code })
+      .getByText('Desconto de 80 Pucoins.'),
+  ).toBeVisible()
   await page.goto('/aluno/extrato')
   await expect(
     page.getByText('Excelente participação no laboratório.', { exact: false }),

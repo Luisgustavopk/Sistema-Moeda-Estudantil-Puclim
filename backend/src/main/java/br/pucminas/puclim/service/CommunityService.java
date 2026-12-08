@@ -1,6 +1,7 @@
 package br.pucminas.puclim.service;
 
 import java.time.*;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -9,6 +10,7 @@ import br.pucminas.puclim.dto.request.GamificationRequests;
 import br.pucminas.puclim.dto.response.GamificationResponses;
 import br.pucminas.puclim.entity.*;
 import br.pucminas.puclim.repository.*;
+import br.pucminas.puclim.redemption.RedemptionContext;
 import br.pucminas.puclim.exception.ApiException;
 
 @Service
@@ -29,16 +31,21 @@ public class CommunityService {
         return db.list(Partner.class,"select p from Partner p where p.kind='BENEFICIARIA' and p.account.active=true order by p.account.name").stream().map(p->new GamificationResponses.Beneficiary(p.id,p.account.name)).toList();
     }
     public GamificationResponses.Donation donate(String code,GamificationRequests.Donation input) {
-        Account a=identity.require("ALUNO");finance.lockAccounts(a.id,input.beneficiaryId());
+        Account authenticated=identity.require("ALUNO");
+        String normalized=code.toUpperCase(Locale.ROOT);
+        var owners=coupons.findOwnersByCode(normalized).orElseThrow(ApiException::missing);
+        if(!owners.getStudentId().equals(authenticated.id)) throw ApiException.forbidden();
+        Account a=finance.lockAccounts(authenticated.id,input.beneficiaryId(),owners.getCompanyId()).get(authenticated.id);
+        if(!a.active) throw ApiException.forbidden();
         Partner beneficiary=db.get(Partner.class,input.beneficiaryId());
         if(!beneficiary.kind.equals("BENEFICIARIA")||!beneficiary.account.active) throw ApiException.bad("Instituição beneficiária inválida.");
-        Coupon c=coupons.lockByCode(code.toUpperCase(Locale.ROOT)).orElseThrow(ApiException::missing);
+        Coupon c=coupons.lockByCode(normalized).orElseThrow(ApiException::missing);
         if(!c.student.id.equals(a.id)) throw ApiException.forbidden();
         CouponDonation old=db.first(CouponDonation.class,"select d from CouponDonation d where d.coupon.id=:c","c",c.id).orElse(null);
         if(old!=null) {if(!old.beneficiary.id.equals(beneficiary.id)) throw new ApiException(409,"Cupom já doado a outra instituição.");return donationView(old);}
-        if(!c.status.equals("VALIDO")) throw new ApiException(409,"Somente cupons válidos podem ser doados.");
-        c.status="DOADO";
-        CouponDonation d=new CouponDonation();d.coupon=c;d.beneficiary=beneficiary;d.date=clock.instant();db.save(d);
+        Instant now=clock.instant().truncatedTo(ChronoUnit.MICROS);
+        new RedemptionContext(c).donate(now);
+        CouponDonation d=new CouponDonation();d.coupon=c;d.beneficiary=beneficiary;d.date=now;db.save(d);
         finance.entry(a,"DOACAO",0,"Doação: "+c.advantageName,beneficiary.account.name,null,d.id);
         progression.notify(a,"DOACAO","Vantagem doada",c.advantageName+" foi doada para "+beneficiary.account.name,d.id);
         progression.notify(beneficiary.account,"DOACAO_RECEBIDA","Vantagem recebida",c.advantageName+" de "+c.companyName,d.id);

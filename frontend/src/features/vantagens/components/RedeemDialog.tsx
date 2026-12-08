@@ -10,6 +10,8 @@ import type {
 } from '@/shared/types/domain'
 import { useAuth } from '@/features/auth/hooks/auth-context'
 import { BenefitConditions } from '@/features/cupons/components/BenefitConditions'
+import { CouponStatusDetails } from '@/features/cupons/components/CouponStatusDetails'
+import { formatValidity } from '@/features/cupons/coupon-status'
 import { vantagensApi } from '../api/vantagens.api'
 import { AdvantagePhoto } from './AdvantageCard'
 import { Modal } from '@/shared/components/ui/Modal'
@@ -101,6 +103,7 @@ export function RedeemDialog({
             {coupon.code}
           </div>
           <BenefitConditions benefit={coupon.benefit} />
+          {coupon.expiresAt && <CouponStatusDetails coupon={coupon} />}
           <p className="notice notice-info">
             {DATA_MODE === 'demo'
               ? 'Cupom salvo. As notificações do aluno e do parceiro foram simuladas, sem envio de e-mail real.'
@@ -170,6 +173,12 @@ export function RedeemDialog({
           )}
           {displayed?.eligible && (
             <BenefitConditions benefit={displayed.benefit} />
+          )}
+          {!!displayed?.validitySeconds && (
+            <p className="small muted">
+              Válido por {formatValidity(displayed.validitySeconds)} após o
+              resgate.
+            </p>
           )}
           <ErrorNotice error={action.error} />
           {displayed && !displayed.eligible && (

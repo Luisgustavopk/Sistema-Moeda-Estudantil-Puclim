@@ -8,6 +8,9 @@ import { useToast } from '@/shared/hooks/toast-context'
 import { DonateCoupon } from '@/features/gamificacao/DonateCoupon'
 import { Modal } from '@/shared/components/ui/Modal'
 import { BenefitConditions } from './BenefitConditions'
+import { CancelCoupon } from './CancelCoupon'
+import { CouponStatusDetails } from './CouponStatusDetails'
+import { couponStatusLabels } from '../coupon-status'
 export function CouponCard({ coupon }: { coupon: Coupon }) {
   const [copied, setCopied] = useState(false)
   const [showQr, setShowQr] = useState(false)
@@ -22,23 +25,13 @@ export function CouponCard({ coupon }: { coupon: Coupon }) {
           <span
             className={`badge ${coupon.status === 'VALIDO' ? 'badge-success' : ''}`}
           >
-            {coupon.status === 'VALIDO'
-              ? 'Disponível para usar'
-              : coupon.status === 'DOADO'
-                ? 'Doado'
-                : 'Já utilizado'}
+            {couponStatusLabels[coupon.status]}
           </span>
         </div>
       </div>
       <p className="coupon-code">{coupon.code}</p>
       <BenefitConditions benefit={coupon.benefit} />
-      <p className="small muted">
-        {coupon.status === 'VALIDO'
-          ? 'Apresente o QR Code ou este código no atendimento presencial.'
-          : coupon.status === 'DOADO'
-            ? 'Doado definitivamente a uma instituição beneficiária.'
-            : `Utilizado em ${dateTime(coupon.usedAt || coupon.date)}.`}
-      </p>
+      <CouponStatusDetails coupon={coupon} student />
       <div className="coupon-footer">
         <span className="small muted">
           Resgatado em {dateTime(coupon.date)}
@@ -70,6 +63,7 @@ export function CouponCard({ coupon }: { coupon: Coupon }) {
             <QrCode size={18} aria-hidden="true" /> Mostrar QR Code
           </Button>
           <DonateCoupon code={coupon.code} />
+          {coupon.lifecycleManaged && <CancelCoupon coupon={coupon} />}
         </>
       )}
       {showQr && coupon.status === 'VALIDO' && (

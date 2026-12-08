@@ -2,7 +2,9 @@ package br.pucminas.puclim.config;
 
 import java.util.HashSet;
 import java.util.Set;
+import java.time.Clock;
 
+import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -11,6 +13,8 @@ import br.pucminas.puclim.service.MissionService;
 import br.pucminas.puclim.service.CommunityService;
 import br.pucminas.puclim.service.ProgressionService;
 import br.pucminas.puclim.service.RewardService;
+import br.pucminas.puclim.service.FinancialService;
+import br.pucminas.puclim.repository.CouponRepository;
 
 @Component
 public class GamificationJobs {
@@ -19,20 +23,29 @@ public class GamificationJobs {
     private final RewardService rewards;
     private final ProgressionService progression;
     private final CommunityService community;
+    private final FinancialService finance;
+    private final CouponRepository coupons;
+    private final Clock clock;
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(GamificationJobs.class);
 
-    public GamificationJobs(JdbcTemplate j, MissionService m, RewardService r, ProgressionService p, CommunityService c) {
+    public GamificationJobs(JdbcTemplate j, MissionService m, RewardService r, ProgressionService p,
+            CommunityService c, FinancialService finance, CouponRepository coupons, Clock clock) {
         jdbc = j;
         missions = m;
         rewards = r;
         progression = p;
         community = c;
+        this.finance = finance;
+        this.coupons = coupons;
+        this.clock = clock;
     }
 
     @Scheduled(fixedDelayString = "${puclim.gamification.job-delay-ms:60000}")
     public void run() {
         // IDs only: each job item executes in its own service transaction and is safe
         // to retry after restart.
+        for (String code : coupons.findDueCodes(clock.instant(), Pageable.ofSize(100)))
+            attempt(() -> finance.expireCoupon(code));
         for (String id : jdbc.queryForList("SELECT id FROM missions WHERE status='DISPONIVEL'", String.class))
             attempt(() -> missions.expire(id));
         for (String id : jdbc.queryForList("SELECT id FROM sponsored_challenges WHERE status IN ('PROPOSTA','PENDENTE_FINANCIAMENTO')", String.class))

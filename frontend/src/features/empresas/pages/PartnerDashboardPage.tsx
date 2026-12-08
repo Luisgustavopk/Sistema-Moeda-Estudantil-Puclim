@@ -132,6 +132,8 @@ export function PartnerDashboardPage() {
                         VALIDO: 'Disponível',
                         UTILIZADO: 'Utilizado',
                         DOADO: 'Doado',
+                        CANCELADO: 'Cancelado',
+                        EXPIRADO: 'Expirado',
                       }[item.status]
                     }
                   </span>

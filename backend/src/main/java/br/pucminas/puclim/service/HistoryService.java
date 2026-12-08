@@ -2,6 +2,7 @@ package br.pucminas.puclim.service;
 
 import java.io.IOException;
 import java.io.Writer;
+import java.time.Clock;
 import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -23,9 +24,11 @@ import br.pucminas.puclim.dto.response.TransactionResponse;
 import br.pucminas.puclim.entity.Coupon;
 import br.pucminas.puclim.entity.LedgerEntry;
 import br.pucminas.puclim.exception.ApiException;
+import br.pucminas.puclim.redemption.RedemptionStatus;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Tuple;
 import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.Expression;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 
@@ -33,22 +36,25 @@ import jakarta.persistence.criteria.Root;
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class HistoryService {
     private static final Set<String> KINDS = Set.of("COTA", "RECEBIMENTO", "ENVIO", "RESGATE", "MISSAO",
-            "RESERVA", "LIBERACAO", "BONUS", "RECOMPENSA", "PREMIO", "DOACAO", "TRANSF_ENVIO", "TRANSF_ENTRADA");
+            "RESERVA", "LIBERACAO", "BONUS", "RECOMPENSA", "PREMIO", "DOACAO", "TRANSF_ENVIO", "TRANSF_ENTRADA",
+            "ESTORNO_RESGATE");
     private final AccountService accounts;
     private final EntityManager entities;
     private final ZoneId defaultZone;
+    private final Clock clock;
 
-    public HistoryService(AccountService accounts, EntityManager entities,
+    public HistoryService(AccountService accounts, EntityManager entities, Clock clock,
             @Value("${puclim.semester.zone:America/Sao_Paulo}") String zone) {
         this.accounts = accounts;
         this.entities = entities;
+        this.clock = clock;
         defaultZone = ZoneId.of(zone);
     }
 
     public record StatementSummary(long incoming, long outgoing, long recognizedStudents) {
     }
 
-    public record CouponSummary(long available, long used, long donated) {
+    public record CouponSummary(long available, long used, long donated, long canceled, long expired) {
     }
 
     public record StatementFilter(String accountId, String q, String kind, Instant from, Instant until, ZoneId zone) {
@@ -103,33 +109,35 @@ public class HistoryService {
         String owner = student ? account.id : accounts.requirePartner("EMPRESA").id;
         String text = search(q);
         String state = status == null || status.isBlank() || status.equals("all") ? "" : status;
-        if (!state.isEmpty() && !Set.of("VALIDO", "UTILIZADO", "DOADO").contains(state))
+        if (!state.isEmpty() && !Set.of("VALIDO", "UTILIZADO", "DOADO", "CANCELADO", "EXPIRADO").contains(state))
             throw ApiException.bad("Status de cupom inválido.");
+        Instant now = clock.instant();
         var cb = entities.getCriteriaBuilder();
         var totalsQuery = cb.createTupleQuery();
         var root = totalsQuery.from(Coupon.class);
+        var totalStatus = effectiveStatus(cb, root, now);
         totalsQuery.multiselect(cb.count(root),
-                cb.coalesce(
-                        cb.sum(cb.<Long>selectCase().when(cb.equal(root.get("status"), "VALIDO"), 1L).otherwise(0L)),
-                        0L),
-                cb.coalesce(
-                        cb.sum(cb.<Long>selectCase().when(cb.equal(root.get("status"), "UTILIZADO"), 1L).otherwise(0L)),
-                        0L),
-                cb.coalesce(cb.sum(cb.<Long>selectCase().when(cb.equal(root.get("status"), "DOADO"), 1L).otherwise(0L)),
-                        0L))
-                .where(couponWhere(cb, root, owner, student, text, state));
+                countStatus(cb, totalStatus, RedemptionStatus.VALIDO),
+                countStatus(cb, totalStatus, RedemptionStatus.UTILIZADO),
+                countStatus(cb, totalStatus, RedemptionStatus.DOADO),
+                countStatus(cb, totalStatus, RedemptionStatus.CANCELADO),
+                countStatus(cb, totalStatus, RedemptionStatus.EXPIRADO))
+                .where(couponWhere(cb, root, owner, student, text, totalStatus, state));
         Tuple totals = entities.createQuery(totalsQuery).getSingleResult();
         var query = cb.createQuery(CouponResponse.class);
         var row = query.from(Coupon.class);
+        var rowStatus = effectiveStatus(cb, row, now);
         query.select(cb.construct(CouponResponse.class, row.get("id"), row.get("advantage").get("id"),
                 row.get("code"), row.get("student").get("id"), row.get("studentName"), row.get("company").get("id"),
                 row.get("companyName"), row.get("advantageName"), row.get("cost"), row.get("date"),
-                row.get("status"), row.get("usedAt"), row.get("benefitSnapshot")))
-                .where(couponWhere(cb, row, owner, student, text, state))
+                rowStatus, row.get("usedAt"), row.get("benefitSnapshot"), row.get("expiresAt"), row.get("closedAt"),
+                row.get("lifecycleManaged")))
+                .where(couponWhere(cb, row, owner, student, text, rowStatus, state))
                 .orderBy(cb.desc(row.get("date")), cb.desc(row.get("id")));
         var items = entities.createQuery(query).setFirstResult(page * size).setMaxResults(size).getResultList();
         return HistoryPageResponse.of(items, page, size, totals.get(0, Long.class),
-                new CouponSummary(totals.get(1, Long.class), totals.get(2, Long.class), totals.get(3, Long.class)));
+                new CouponSummary(totals.get(1, Long.class), totals.get(2, Long.class), totals.get(3, Long.class),
+                        totals.get(4, Long.class), totals.get(5, Long.class)));
     }
 
     /**
@@ -189,12 +197,22 @@ public class HistoryService {
         return cb.and(conditions.toArray(Predicate[]::new));
     }
 
+    private Expression<String> effectiveStatus(CriteriaBuilder cb, Root<Coupon> row, Instant now) {
+        return cb.<String>selectCase().when(cb.and(cb.equal(row.get("status"), RedemptionStatus.VALIDO.name()),
+                cb.lessThanOrEqualTo(row.<Instant>get("expiresAt"), now)), RedemptionStatus.EXPIRADO.name())
+                .otherwise(row.get("status"));
+    }
+
+    private Expression<Long> countStatus(CriteriaBuilder cb, Expression<String> actual, RedemptionStatus expected) {
+        return cb.coalesce(cb.sum(cb.<Long>selectCase().when(cb.equal(actual, expected.name()), 1L).otherwise(0L)), 0L);
+    }
+
     private Predicate couponWhere(CriteriaBuilder cb, Root<Coupon> row, String owner, boolean student, String text,
-            String status) {
+            Expression<String> effectiveStatus, String status) {
         var conditions = new ArrayList<Predicate>();
         conditions.add(cb.equal(row.get(student ? "student" : "company").get("id"), owner));
         if (!status.isEmpty())
-            conditions.add(cb.equal(row.get("status"), status));
+            conditions.add(cb.equal(effectiveStatus, status));
         if (!text.isEmpty()) {
             var visible = new ArrayList<Predicate>();
             for (String field : student ? List.of("code", "advantageName", "companyName")

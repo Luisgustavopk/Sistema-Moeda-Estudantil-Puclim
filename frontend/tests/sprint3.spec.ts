@@ -292,6 +292,56 @@ test('empresa cadastra foto, edita e preserva cupons emitidos', async ({
   ).toHaveCount(0)
 })
 
+test('cupom que vence sai das ações de uso e aparece entre os expirados', async ({
+  page,
+}) => {
+  await login(page, 'empresa')
+  await page.goto('/empresa/vantagens')
+  const offer = 'Uma pausa com sabor'
+  await page
+    .getByRole('article')
+    .filter({ hasText: offer })
+    .getByRole('link', { name: 'Editar' })
+    .click()
+  await page.getByLabel('Validade do cupom (dias)').fill('1')
+  await page.getByRole('button', { name: 'Salvar alterações' }).click()
+  await expect(page).toHaveURL(/\/empresa\/vantagens$/)
+  await logout(page)
+
+  await login(page)
+  await page.goto('/aluno/catalogo')
+  await page
+    .getByRole('article')
+    .filter({ hasText: offer })
+    .getByRole('button', { name: 'Ver detalhes' })
+    .click()
+  await page.getByRole('button', { name: 'Quero resgatar' }).click()
+  await expect(page.getByText('Válido por 1 dia após o resgate.')).toBeVisible()
+  await page.getByRole('button', { name: 'Confirmar resgate' }).click()
+  const code = await page
+    .getByRole('dialog')
+    .locator('.coupon-code')
+    .innerText()
+  await page.getByRole('link', { name: 'Ver meus cupons' }).click()
+  const coupon = page.getByRole('article').filter({ hasText: code })
+  await expect(coupon.getByText(/^Validade até /)).toBeVisible()
+  await expect(
+    coupon.getByRole('button', { name: 'Cancelar resgate' }),
+  ).toBeVisible()
+
+  await page.clock.setFixedTime(new Date(Date.now() + 2 * 86_400_000))
+  await login(page)
+  await page.goto('/aluno/cupons')
+  await page.getByRole('button', { name: 'Expirados', exact: true }).click()
+  await expect(coupon.getByText('Expirado', { exact: true })).toBeVisible()
+  await expect(
+    coupon.getByRole('button', { name: 'Mostrar QR Code' }),
+  ).toHaveCount(0)
+  await expect(
+    coupon.getByRole('button', { name: 'Cancelar resgate' }),
+  ).toHaveCount(0)
+})
+
 test('importação rejeita duplicidades e exige nova senha no primeiro acesso', async ({
   page,
 }) => {

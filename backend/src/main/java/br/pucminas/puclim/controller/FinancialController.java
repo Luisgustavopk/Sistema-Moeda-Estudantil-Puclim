@@ -67,4 +67,9 @@ public class FinancialController {
     CouponResponse use(@PathVariable String code) {
         return finance.useCoupon(code);
     }
+
+    @PostMapping("/cupons/{code}/cancelar")
+    CouponResponse cancelCoupon(@PathVariable String code) {
+        return finance.cancelCoupon(code);
+    }
 }

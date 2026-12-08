@@ -7,6 +7,7 @@ import type {
   Transaction,
 } from '@/shared/types/domain'
 import { ApiError } from '../errors'
+import { effectiveCoupon } from './coupons'
 
 function page<T>(items: T[], query: { page?: number; size?: number }) {
   const index = query.page ?? 0
@@ -90,7 +91,9 @@ export function couponPage(
   student = true,
 ): CouponPage {
   const q = (query.q || '').trim().toLowerCase()
+  const now = Date.now()
   const filtered = items
+    .map((coupon) => effectiveCoupon(coupon, now))
     .filter(
       (row) =>
         (!query.status || row.status === query.status) &&
@@ -105,6 +108,8 @@ export function couponPage(
       available: filtered.filter((row) => row.status === 'VALIDO').length,
       used: filtered.filter((row) => row.status === 'UTILIZADO').length,
       donated: filtered.filter((row) => row.status === 'DOADO').length,
+      canceled: filtered.filter((row) => row.status === 'CANCELADO').length,
+      expired: filtered.filter((row) => row.status === 'EXPIRADO').length,
     },
   }
 }

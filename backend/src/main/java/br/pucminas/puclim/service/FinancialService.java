@@ -12,10 +12,14 @@ import br.pucminas.puclim.repository.*;
 import br.pucminas.puclim.mapper.DomainMapper;
 import br.pucminas.puclim.exception.ApiException;
 import br.pucminas.puclim.mail.CoinTransferEmailTemplates;
+import br.pucminas.puclim.redemption.RedemptionContext;
+import br.pucminas.puclim.redemption.RedemptionStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.*;
 import java.time.*;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.text.NumberFormat;
@@ -23,6 +27,7 @@ import java.text.NumberFormat;
 @Service
 @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
 public class FinancialService {
+    private static final DateTimeFormatter COUPON_DEADLINE_FORMAT = DateTimeFormatter.ofPattern("dd/MM/uuuu HH:mm:ss XXX");
     @jakarta.persistence.PersistenceContext
     private jakarta.persistence.EntityManager entityManager;
     private final AccountService identity;
@@ -37,11 +42,12 @@ public class FinancialService {
     private final CoinTransferEmailTemplates transferEmails;
     private final org.springframework.context.ApplicationEventPublisher events;
     private final BenefitService benefits;
+    private final Clock clock;
 
     public FinancialService(AccountService i, StudentRepository s, TeacherRepository t, AdvantageRepository v,
             CouponRepository c, LedgerEntryRepository l, SemesterCreditRepository sc, OperationRepository o,
             OutboxService n, CoinTransferEmailTemplates transferEmails,
-            org.springframework.context.ApplicationEventPublisher events, BenefitService benefits) {
+            org.springframework.context.ApplicationEventPublisher events, BenefitService benefits, Clock clock) {
         identity = i;
         students = s;
         teachers = t;
@@ -54,6 +60,7 @@ public class FinancialService {
         this.transferEmails = transferEmails;
         this.events = events;
         this.benefits = benefits;
+        this.clock = clock;
     }
 
     public Map<String, Account> lockAccounts(String... ids) {
@@ -157,7 +164,7 @@ public class FinancialService {
         if (!advantage.active || !advantage.company.account.active)
             throw new ApiException(409, "Vantagem indisponível.");
         var result = benefits.calculate(advantage, student.id);
-        return new RedemptionPreview(student.balance, result.eligible(), result.benefit());
+        return new RedemptionPreview(student.balance, result.eligible(), result.benefit(), advantage.validitySeconds);
     }
 
     public CouponResponse redeem(String id, String key, RedemptionRequest.Quote quote) {
@@ -168,7 +175,7 @@ public class FinancialService {
         String fp = fingerprint("REDEEM", id);
         Operation old = existing(studentAccount, key, fp);
         if (old != null)
-            return DomainMapper.coupon(coupons.findById(old.resultId).orElseThrow(ApiException::missing));
+            return DomainMapper.coupon(coupons.findById(old.resultId).orElseThrow(ApiException::missing), clock.instant());
         Advantage advantage = advantages.lock(id).orElseThrow(ApiException::missing);
         entityManager.refresh(advantage, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
         if (!studentAccount.active || !companyAccount.active || !advantage.active)
@@ -189,6 +196,8 @@ public class FinancialService {
         c.studentName = studentAccount.name;
         c.cost = benefit.cost();
         c.benefitSnapshot = benefit;
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        new RedemptionContext(c).issue(now, advantage.validitySeconds);
         entry(studentAccount, "RESGATE", -c.cost, c.advantageName, c.companyName, null, c.id);
         coupons.save(c);
         remember(studentAccount, key, fp, "REDEEM", c.id);
@@ -202,10 +211,12 @@ public class FinancialService {
                     .format(benefit.monetaryDiscount());
         if (benefit.gift() != null)
             detail += "\nBrinde: " + benefit.gift();
+        if (c.expiresAt != null)
+            detail += "\nValidade: " + c.expiresAt.atZone(clock.getZone()).format(COUPON_DEADLINE_FORMAT);
         outbox.enqueue(studentAccount, "Seu cupom Puclim", detail);
         outbox.enqueue(companyAccount, "Novo resgate no Puclim", "Aluno: " + c.studentName + "\n" + detail);
         events.publishEvent(new GamificationEvents.AdvantageRedeemed(student.id, c.id));
-        return DomainMapper.coupon(c);
+        return DomainMapper.coupon(c, now);
     }
 
     public boolean creditSemester(String teacherId, String semester) {
@@ -229,18 +240,47 @@ public class FinancialService {
         Coupon c = coupons.findByCode(code.toUpperCase(Locale.ROOT)).orElseThrow(ApiException::missing);
         if (!c.company.id.equals(p.id))
             throw ApiException.forbidden();
-        return DomainMapper.coupon(c);
+        return DomainMapper.coupon(c, clock.instant());
     }
 
     public CouponResponse useCoupon(String code) {
         Partner p = identity.requirePartner("EMPRESA");
-        Coupon c = coupons.lockByCode(code.toUpperCase(Locale.ROOT)).orElseThrow(ApiException::missing);
+        String normalized = code.toUpperCase(Locale.ROOT);
+        var owners = coupons.findOwnersByCode(normalized).orElseThrow(ApiException::missing);
+        if (!owners.getCompanyId().equals(p.id))
+            throw ApiException.forbidden();
+        var locked = lockAccounts(owners.getStudentId(), p.id);
+        if (!locked.get(p.id).active)
+            throw ApiException.forbidden();
+        Coupon c = coupons.lockByCode(normalized).orElseThrow(ApiException::missing);
         if (!c.company.id.equals(p.id))
             throw ApiException.forbidden();
-        if (!c.status.equals("VALIDO"))
-            throw new ApiException(409, "Cupom já utilizado.");
-        c.status = "UTILIZADO";
-        c.usedAt = Instant.now();
-        return DomainMapper.coupon(c);
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        new RedemptionContext(c).confirm(now);
+        if (c.lifecycleManaged)
+            events.publishEvent(new GamificationEvents.AdvantageConfirmed(c.student.id, c.id));
+        return DomainMapper.coupon(c, now);
+    }
+
+    public CouponResponse cancelCoupon(String code) {
+        Account student = identity.locked(identity.require("ALUNO").id);
+        if (!student.active)
+            throw ApiException.forbidden();
+        Coupon c = coupons.lockByCode(code.toUpperCase(Locale.ROOT)).orElseThrow(ApiException::missing);
+        if (!c.student.id.equals(student.id))
+            throw ApiException.forbidden();
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        if (!c.status.equals(RedemptionStatus.CANCELADO.name())) {
+            new RedemptionContext(c).cancel(now);
+            entry(student, "ESTORNO_RESGATE", c.cost, "Estorno: " + c.advantageName, c.companyName, null, c.id).date = now;
+        }
+        return DomainMapper.coupon(c, now);
+    }
+
+    public void expireCoupon(String code) {
+        coupons.lockByCode(code).ifPresent(c -> {
+            Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+            new RedemptionContext(c).expire(now);
+        });
     }
 }

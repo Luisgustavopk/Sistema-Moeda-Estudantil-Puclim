@@ -14,5 +14,5 @@ public record AdvantageRequest(@NotBlank @Size(min = 3, max = 100) String name,
         @NotBlank @Size(max = 300) String photo,
         @NotBlank @Pattern(regexp = "Alimentação|Material|Eventos|Descontos") String category,
         @NotNull @Positive @Max(BenefitPolicyConfig.MAX_COINS) Long cost, @NotNull Boolean active,
-        @Valid BenefitPolicyConfig benefitPolicy) {
+        @Valid BenefitPolicyConfig benefitPolicy, @Positive @Max(31_536_000) Long validitySeconds) {
 }

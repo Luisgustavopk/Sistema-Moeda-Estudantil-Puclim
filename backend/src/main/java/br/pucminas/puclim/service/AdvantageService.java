@@ -4,6 +4,7 @@ import br.pucminas.puclim.dto.request.AdvantageRequest;
 import br.pucminas.puclim.dto.response.AdvantageResponse;
 
 import java.util.List;
+import java.util.Objects;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -59,7 +60,8 @@ public class AdvantageService {
         if (id != null && !v.company.id.equals(company.id))
             throw ApiException.forbidden();
         var policy = benefits.normalize(input.benefitPolicy() == null ? v.policy() : input.benefitPolicy(), input.cost());
-        if (id != null && (v.cost != input.cost() || !v.policy().equals(policy)))
+        if (id != null && (v.cost != input.cost() || !v.policy().equals(policy)
+                || !Objects.equals(v.validitySeconds, input.validitySeconds())))
             v.benefitVersion = Math.incrementExact(v.benefitVersion);
         v.company = company;
         v.name = input.name().trim();
@@ -69,6 +71,7 @@ public class AdvantageService {
         v.cost = input.cost();
         v.active = input.active();
         v.benefitPolicy = policy;
+        v.validitySeconds = input.validitySeconds();
         advantages.save(v);
         return DomainMapper.advantage(v);
     }

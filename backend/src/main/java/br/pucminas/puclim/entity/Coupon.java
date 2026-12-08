@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import br.pucminas.puclim.benefit.BenefitConverters;
 import br.pucminas.puclim.benefit.BenefitSnapshot;
+import br.pucminas.puclim.redemption.RedemptionStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
@@ -38,10 +39,14 @@ public class Coupon {
     public String studentName;
     public long cost;
     @Column(nullable = false)
-    public Instant date = Instant.now();
+    public Instant date;
     @Column(nullable = false, length = 20)
-    public String status = "VALIDO";
+    public String status = RedemptionStatus.SOLICITADO.name();
     public Instant usedAt;
+    public Instant expiresAt;
+    public Instant closedAt;
+    @Column(nullable = false)
+    public boolean lifecycleManaged;
     @Convert(converter = BenefitConverters.Snapshot.class)
     @Column(length = 1024)
     public BenefitSnapshot benefitSnapshot;

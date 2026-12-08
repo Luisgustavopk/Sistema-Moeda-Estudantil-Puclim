@@ -9,6 +9,7 @@ import br.pucminas.puclim.entity.BadgeDefinition;
 import br.pucminas.puclim.entity.Student;
 import br.pucminas.puclim.repository.GamificationRepository;
 import br.pucminas.puclim.service.GamificationEvents.AdvantageDonated;
+import br.pucminas.puclim.service.GamificationEvents.AdvantageConfirmed;
 import br.pucminas.puclim.service.GamificationEvents.AdvantageRedeemed;
 import br.pucminas.puclim.service.GamificationEvents.BadgeUnlocked;
 import br.pucminas.puclim.service.GamificationEvents.CoinsReceived;
@@ -41,6 +42,11 @@ public class GamificationListener {
 
     @EventListener
     public void redemption(AdvantageRedeemed e) {
+        progression.recalculate(e.studentId());
+    }
+
+    @EventListener
+    public void confirmation(AdvantageConfirmed e) {
         progression.recalculate(e.studentId());
     }
 

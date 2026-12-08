@@ -7,6 +7,7 @@ import type {
 import { digits } from '@/shared/utils/format'
 import { ApiError } from '../errors'
 import { demoAdvantageForRedemption, demoBenefitPreview } from './benefits'
+import { effectiveCoupon, requireValidCoupon } from './coupons'
 import { couponPage, statementCsv, transactionPage } from './history'
 import {
   addNotification,
@@ -87,6 +88,12 @@ function validateAdvantage(input: AdvantageInput) {
     throw new ApiError(
       'Preencha os dados da vantagem e informe um custo inteiro maior que zero.',
     )
+  const validity = input.validitySeconds
+  if (
+    validity != null &&
+    (!Number.isInteger(validity) || validity < 1 || validity > 31_536_000)
+  )
+    throw new ApiError('Informe um prazo válido de até 365 dias.')
 }
 
 export const demoApi: PuclimApi = {
@@ -382,12 +389,16 @@ export const demoApi: PuclimApi = {
         if (!advantage) throw new ApiError('Vantagem não encontrada.', 404)
         if (
           input.cost !== advantage.cost ||
+          (input.validitySeconds ?? null) !==
+            (advantage.validitySeconds ?? null) ||
           (input.benefitPolicy &&
             JSON.stringify(input.benefitPolicy) !==
               JSON.stringify(advantage.benefitPolicy))
         )
           advantage.benefitVersion = (advantage.benefitVersion ?? 1) + 1
-        Object.assign(advantage, input)
+        Object.assign(advantage, input, {
+          validitySeconds: input.validitySeconds ?? null,
+        })
         return advantage
       }
       const advantage = {
@@ -450,6 +461,7 @@ export const demoApi: PuclimApi = {
       do {
         code = `PCL-${crypto.randomUUID().slice(0, 8).toUpperCase()}`
       } while (store.coupons.some((value) => value.code === code))
+      const now = Date.now()
       const coupon = {
         id: crypto.randomUUID(),
         advantageId: advantage.id,
@@ -461,7 +473,11 @@ export const demoApi: PuclimApi = {
         advantageName: advantage.name,
         cost: benefit.cost,
         benefit,
-        date: new Date().toISOString(),
+        date: new Date(now).toISOString(),
+        expiresAt: advantage.validitySeconds
+          ? new Date(now + advantage.validitySeconds * 1000).toISOString()
+          : null,
+        lifecycleManaged: true,
         status: 'VALIDO' as const,
       }
       account.balance -= benefit.cost
@@ -515,7 +531,7 @@ export const demoApi: PuclimApi = {
           'Cupom não encontrado ou pertencente a outra empresa.',
           404,
         )
-      return coupon
+      return effectiveCoupon(coupon)
     }),
   useCoupon: (code) =>
     withStore((store) => {
@@ -530,10 +546,41 @@ export const demoApi: PuclimApi = {
           'Cupom não encontrado ou pertencente a outra empresa.',
           404,
         )
-      if (coupon.status === 'UTILIZADO')
-        throw new ApiError('Este cupom já foi utilizado.')
+      requireValidCoupon(coupon)
       coupon.status = 'UTILIZADO'
       coupon.usedAt = new Date().toISOString()
+      coupon.closedAt = coupon.usedAt
+      return coupon
+    }),
+  cancelCoupon: (code) =>
+    withStore((store) => {
+      const account = currentAccount(store, ['ALUNO'])
+      const coupon = store.coupons.find(
+        (value) => value.code === code.trim().toUpperCase(),
+      )
+      if (!coupon) throw new ApiError('Cupom não encontrado.', 404)
+      if (coupon.studentId !== account.id)
+        throw new ApiError('Acesso não autorizado.', 403)
+      if (coupon.status === 'CANCELADO') return coupon
+      requireValidCoupon(coupon)
+      if (!coupon.lifecycleManaged)
+        throw new ApiError(
+          'Cupons emitidos antes da regra de cancelamento não podem ser cancelados.',
+          409,
+        )
+      if (!Number.isSafeInteger(account.balance + coupon.cost))
+        throw new ApiError('Saldo acima do limite suportado.', 409)
+      coupon.status = 'CANCELADO'
+      coupon.closedAt = new Date().toISOString()
+      account.balance += coupon.cost
+      ;(store.transactions[account.id] ||= []).unshift({
+        id: crypto.randomUUID(),
+        date: coupon.closedAt,
+        kind: 'ESTORNO_RESGATE',
+        amount: coupon.cost,
+        description: `Estorno: ${coupon.advantageName}`,
+        counterpart: coupon.companyName,
+      })
       return coupon
     }),
   notifications: () =>

@@ -130,7 +130,10 @@ public class ProgressionService {
             case "COINS" -> total;
             case "STREAK" -> p.bestStreak;
             case "REDEMPTIONS" ->
-                db.first(Long.class, "select count(c) from Coupon c where c.student.id=:s", "s", p.id).orElse(0L);
+                db.first(Long.class, """
+                        select count(c) from Coupon c where c.student.id=:s
+                        and (c.lifecycleManaged=false or c.status in ('UTILIZADO','DOADO'))
+                        """, "s", p.id).orElse(0L);
             case "DONATIONS" ->
                 db.first(Long.class, "select count(d) from CouponDonation d where d.coupon.student.id=:s", "s", p.id)
                         .orElse(0L);

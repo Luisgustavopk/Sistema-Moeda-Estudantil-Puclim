@@ -164,6 +164,7 @@ export function StatementPage() {
                   ['TRANSF_ENVIO', 'Transferências enviadas'],
                   ['TRANSF_ENTRADA', 'Transferências recebidas'],
                   ['RESGATE', 'Resgates'],
+                  ['ESTORNO_RESGATE', 'Estornos de resgate'],
                   ['MISSAO', 'Missões'],
                   ['BONUS', 'Bônus'],
                   ['RECOMPENSA', 'Recompensas de streak'],

@@ -8,6 +8,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { vantagensApi } from '../api/vantagens.api'
 import {
   advantageSchema,
+  secondsPerDay,
   type AdvantageFormValues,
 } from '../schemas/vantagem.schema'
 import { useAuth } from '@/features/auth/hooks/auth-context'
@@ -56,6 +57,9 @@ export function AdvantageFormPage() {
       reset({
         ...advantage,
         benefitPolicy: advantage.benefitPolicy ?? { type: 'CUSTO_FIXO' },
+        validityDays: advantage.validitySeconds
+          ? advantage.validitySeconds / secondsPerDay
+          : undefined,
       })
   }, [advantage, reset])
   useEffect(
@@ -64,10 +68,14 @@ export function AdvantageFormPage() {
     },
     [preview],
   )
-  const action = useAction(async (values: AdvantageFormValues) => {
-    const photo = file ? await vantagensApi.uploadPhoto(file) : values.photo
-    return vantagensApi.save({ ...values, photo }, id)
-  })
+  const action = useAction(
+    async ({ validityDays, ...values }: AdvantageFormValues) => {
+      const photo = file ? await vantagensApi.uploadPhoto(file) : values.photo
+      const validitySeconds =
+        validityDays == null ? null : Math.round(validityDays * secondsPerDay)
+      return vantagensApi.save({ ...values, photo, validitySeconds }, id)
+    },
+  )
   const errors = form.formState.errors
   if (id && (query.isLoading || query.error))
     return (
@@ -173,6 +181,24 @@ export function AdvantageFormPage() {
               step="1"
               {...form.register('cost', { valueAsNumber: true })}
               aria-invalid={!!errors.cost}
+            />
+          </Field>
+          <Field
+            id="coupon-validity"
+            label="Validade do cupom (dias)"
+            hint="O prazo começa no resgate. Deixe em branco para emitir sem vencimento."
+            error={errors.validityDays?.message}
+          >
+            <input
+              id="coupon-validity"
+              type="number"
+              min={1 / secondsPerDay}
+              max={365}
+              step="any"
+              {...form.register('validityDays', {
+                setValueAs: (value) =>
+                  value === '' || value == null ? undefined : Number(value),
+              })}
             />
           </Field>
           <BenefitPolicyFields form={form} />

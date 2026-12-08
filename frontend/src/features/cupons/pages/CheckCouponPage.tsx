@@ -20,6 +20,8 @@ import { useToast } from '@/shared/hooks/toast-context'
 import { dateTime } from '@/shared/utils/format'
 import { CouponQrScanner } from '../components/CouponQrScanner'
 import { BenefitConditions } from '../components/BenefitConditions'
+import { CouponStatusDetails } from '../components/CouponStatusDetails'
+import { couponStatusFilters, couponStatusLabels } from '../coupon-status'
 import { couponCodeFromImage } from '../qr'
 import { Pagination } from '@/shared/components/ui/Pagination'
 import { Select } from '@/shared/components/ui/Select'
@@ -234,12 +236,11 @@ export function CheckCouponPage() {
                 >
                   {result.status === 'VALIDO'
                     ? 'Válido'
-                    : result.status === 'DOADO'
-                      ? 'Doado'
-                      : 'Já utilizado'}
+                    : couponStatusLabels[result.status]}
                 </span>
               </div>
-              {result.status === 'VALIDO' ? (
+              <CouponStatusDetails coupon={result} />
+              {result.status === 'VALIDO' && (
                 <Button
                   onClick={() => {
                     if (
@@ -250,17 +251,6 @@ export function CheckCouponPage() {
                 >
                   <CheckCircle2 size={17} /> Confirmar utilização
                 </Button>
-              ) : result.status === 'DOADO' ? (
-                <p className="small muted">
-                  Este cupom foi doado a uma instituição beneficiária e está
-                  invalidado para uso pelo aluno.
-                </p>
-              ) : (
-                <p className="small muted">
-                  Este cupom foi utilizado em{' '}
-                  {dateTime(result.usedAt || result.date)} e não pode ser
-                  utilizado novamente.
-                </p>
               )}
             </div>
           )}
@@ -306,9 +296,11 @@ export function CheckCouponPage() {
               }}
             >
               <option value="all">Todos os status</option>
-              <option value="VALIDO">Disponíveis</option>
-              <option value="UTILIZADO">Utilizados</option>
-              <option value="DOADO">Doados</option>
+              {couponStatusFilters.map(({ value, label }) => (
+                <option value={value} key={value}>
+                  {label}
+                </option>
+              ))}
             </Select>
             {(historySearch || historyStatus !== 'all') && (
               <Button

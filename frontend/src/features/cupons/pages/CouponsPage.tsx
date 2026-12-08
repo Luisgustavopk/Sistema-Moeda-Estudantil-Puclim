@@ -11,6 +11,7 @@ import { Pagination } from '@/shared/components/ui/Pagination'
 import { useDebouncedValue } from '@/shared/hooks/use-debounced-value'
 import type { Coupon } from '@/shared/types/domain'
 import { Button } from '@/shared/components/ui/Button'
+import { couponStatusFilters } from '../coupon-status'
 export function CouponsPage() {
   const { user } = useAuth()
   const [status, setStatus] = useState<Coupon['status'] | 'all'>('all')
@@ -75,12 +76,7 @@ export function CouponsPage() {
       </div>
       <div className="chips" style={{ marginBottom: 25 }}>
         {(
-          [
-            { value: 'all', label: 'Todos' },
-            { value: 'VALIDO', label: 'Disponíveis' },
-            { value: 'UTILIZADO', label: 'Utilizados' },
-            { value: 'DOADO', label: 'Doados' },
-          ] as const
+          [{ value: 'all', label: 'Todos' }, ...couponStatusFilters] as const
         ).map((item) => (
           <button
             key={item.value}

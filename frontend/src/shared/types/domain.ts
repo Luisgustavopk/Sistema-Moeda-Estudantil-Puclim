@@ -102,6 +102,7 @@ export interface RedemptionPreview {
   balance: number
   eligible: boolean
   benefit: BenefitSnapshot
+  validitySeconds?: number | null
 }
 
 export type RedemptionQuote = Pick<BenefitSnapshot, 'version' | 'cost'>
@@ -117,6 +118,7 @@ export interface Advantage {
   cost: number
   active: boolean
   benefitPolicy?: BenefitPolicyConfig
+  validitySeconds?: number | null
 }
 export type AdvantageInput = Pick<
   Advantage,
@@ -127,6 +129,7 @@ export type AdvantageInput = Pick<
   | 'cost'
   | 'active'
   | 'benefitPolicy'
+  | 'validitySeconds'
 >
 export interface Transaction {
   id: string
@@ -136,6 +139,7 @@ export interface Transaction {
     | 'RECEBIMENTO'
     | 'ENVIO'
     | 'RESGATE'
+    | 'ESTORNO_RESGATE'
     | 'MISSAO'
     | 'RESERVA'
     | 'LIBERACAO'
@@ -161,9 +165,12 @@ export interface Coupon {
   advantageName: string
   cost: number
   date: string
-  status: 'VALIDO' | 'UTILIZADO' | 'DOADO'
-  usedAt?: string
+  status: 'VALIDO' | 'UTILIZADO' | 'DOADO' | 'CANCELADO' | 'EXPIRADO'
+  usedAt?: string | null
   benefit?: BenefitSnapshot | null
+  expiresAt?: string | null
+  closedAt?: string | null
+  lifecycleManaged?: boolean
 }
 export interface HistoryQuery {
   page?: number
@@ -201,6 +208,8 @@ export type CouponPage = HistoryPage<
     available: number
     used: number
     donated: number
+    canceled: number
+    expired: number
   }
 >
 export interface ImportRow {
@@ -261,5 +270,6 @@ export interface PuclimApi {
   coupons(query?: CouponQuery): Promise<CouponPage>
   checkCoupon(code: string): Promise<Coupon>
   useCoupon(code: string): Promise<Coupon>
+  cancelCoupon(code: string): Promise<Coupon>
   notifications(): Promise<Notification[]>
 }

@@ -13,6 +13,9 @@ public final class GamificationEvents {
     public record AdvantageDonated(String studentId, String couponId) {
     }
 
+    public record AdvantageConfirmed(String studentId, String couponId) {
+    }
+
     public record QuizCompleted(String studentId, String attemptId) {
     }
 

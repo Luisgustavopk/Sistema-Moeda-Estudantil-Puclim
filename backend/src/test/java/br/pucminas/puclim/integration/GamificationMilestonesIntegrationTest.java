@@ -77,7 +77,12 @@ class GamificationMilestonesIntegrationTest extends AbstractDatabaseTest {
         p.put("featuredBadgeIds", List.of("FIRST_COIN", "COINS_SILVER"));
         client.ok("PUT", "/gamificacao/perfil/personalizacao", p);
         var company = data.partner("EMPRESA"); var advantage = data.advantage(company, 20);
-        for (int i = 0; i < 5; i++) data.redeem(f.student(), advantage);
+        var coupons = new ArrayList<JsonNode>();
+        for (int i = 0; i < 5; i++) coupons.add(data.redeem(f.student(), advantage));
+        assertTrue(find(client.ok("GET", "/gamificacao/perfil", null).path("badges"), "REDEMPTIONS_SILVER")
+                .path("unlockedAt").isNull());
+        for (var coupon : coupons)
+            company.client().ok("POST", "/cupons/" + coupon.path("code").asString() + "/utilizar", null);
         for (int i = 0; i < 2; i++) {
             var profile = client.ok("GET", "/gamificacao/perfil", null);
             assertEquals(2, profile.path("level").asInt());
@@ -97,7 +102,8 @@ class GamificationMilestonesIntegrationTest extends AbstractDatabaseTest {
     @Test void goldMedalsCountConfirmedRedemptionsAndDonationsOnly() throws Exception {
         var f = data.academic(); var client = f.student().client();
         data.transfer(f, 1000, "Mérito acumulado");
-        var advantage = data.advantage(data.partner("EMPRESA"), 1);
+        var company = data.partner("EMPRESA");
+        var advantage = data.advantage(company, 1);
         var beneficiary = data.partner("BENEFICIARIA");
         for (int i = 0; i < 15; i++) {
             var coupon = data.redeem(f.student(), advantage);
@@ -105,6 +111,8 @@ class GamificationMilestonesIntegrationTest extends AbstractDatabaseTest {
                 String path = "/gamificacao/cupons/" + coupon.path("code").asString() + "/doar";
                 client.ok("POST", path, Map.of("beneficiaryId", beneficiary.id()));
                 client.ok("POST", path, Map.of("beneficiaryId", beneficiary.id()));
+            } else {
+                company.client().ok("POST", "/cupons/" + coupon.path("code").asString() + "/utilizar", null);
             }
         }
         var badges = client.ok("GET", "/gamificacao/perfil", null).path("badges");

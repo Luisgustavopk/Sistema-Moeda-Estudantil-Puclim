@@ -1,5 +1,12 @@
 import { z } from 'zod'
 
+export const secondsPerDay = 86_400
+const validityDays = z
+  .number({ invalid_type_error: 'Informe a validade em dias.' })
+  .min(1 / secondsPerDay, 'Informe um prazo de pelo menos um segundo.')
+  .max(365, 'Informe um prazo de até 365 dias.')
+  .optional()
+
 const coins = z
   .number({ invalid_type_error: 'Informe uma quantidade inteira.' })
   .int('Use uma quantidade inteira.')
@@ -44,6 +51,7 @@ export const advantageSchema = z
     category: z.enum(['Alimentação', 'Material', 'Eventos', 'Descontos']),
     active: z.boolean(),
     benefitPolicy: benefitPolicySchema,
+    validityDays,
   })
   .superRefine(({ cost, benefitPolicy: policy }, ctx) => {
     const issue = (path: (string | number)[], message: string) =>

@@ -61,6 +61,7 @@ export function demoBenefitPreview(
   return {
     balance: account.balance,
     eligible,
+    validitySeconds: advantage.validitySeconds,
     benefit: {
       type: policy.type,
       version: advantage.benefitVersion ?? 1,

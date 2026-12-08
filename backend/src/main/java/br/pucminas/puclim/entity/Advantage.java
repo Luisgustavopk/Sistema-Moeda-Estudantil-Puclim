@@ -35,6 +35,7 @@ public class Advantage {
     public BenefitPolicyConfig benefitPolicy;
     @Column(nullable = false)
     public int benefitVersion = 1;
+    public Long validitySeconds;
 
     public BenefitPolicyConfig policy() {
         return benefitPolicy == null ? BenefitPolicyConfig.FIXED : benefitPolicy;

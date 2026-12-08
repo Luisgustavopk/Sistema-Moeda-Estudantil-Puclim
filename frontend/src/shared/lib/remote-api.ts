@@ -32,7 +32,13 @@ const statementPage = historyEnvelope.extend({
   }),
 })
 const couponPage = historyEnvelope.extend({
-  summary: z.object({ available: count, used: count, donated: count }),
+  summary: z.object({
+    available: count,
+    used: count,
+    donated: count,
+    canceled: count.default(0),
+    expired: count.default(0),
+  }),
 })
 async function historyPage<T>(path: string, schema: z.ZodTypeAny): Promise<T> {
   const result = schema.safeParse(await http<unknown>(path))
@@ -110,5 +116,7 @@ export const remoteApi: PuclimApi = {
   checkCoupon: (code) => http(`/cupons/${encodeURIComponent(code)}`),
   useCoupon: (code) =>
     http(`/cupons/${encodeURIComponent(code)}/utilizar`, body({})),
+  cancelCoupon: (code) =>
+    http(`/cupons/${encodeURIComponent(code)}/cancelar`, body({})),
   notifications: () => http('/conta/notificacoes'),
 }
