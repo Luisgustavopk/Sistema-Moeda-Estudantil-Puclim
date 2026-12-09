@@ -295,6 +295,7 @@ test('empresa cadastra foto, edita e preserva cupons emitidos', async ({
 test('empresa cadastra, reordena pelo teclado e reabre adicionais na ordem salva', async ({
   page,
 }) => {
+  test.setTimeout(90_000)
   const name = `Composição Decorator ${Date.now()}`
   await login(page, 'empresa')
   await page.goto('/empresa/vantagens/nova')
@@ -303,6 +304,7 @@ test('empresa cadastra, reordena pelo teclado e reabre adicionais na ordem salva
     .getByLabel('Descrição e instruções de uso')
     .fill('Resgate com benefício principal e adicionais em ordem configurável.')
   await page.getByLabel('Custo em Pucoins').fill('100')
+  await chooseOption(page.getByLabel('Categoria'), 'Eventos')
   await chooseOption(page.getByLabel('Tipo de benefício'), 'DESCONTO_MOEDAS')
   await page.getByLabel('Desconto em Pucoins').fill('20')
   await page.getByRole('button', { name: 'Adicionar benefício' }).click()
@@ -312,9 +314,7 @@ test('empresa cadastra, reordena pelo teclado e reabre adicionais na ordem salva
     page.getByLabel('Tipo de adicional').nth(1),
     'DESCONTO_EXTRA',
   )
-  await page
-    .getByLabel('Desconto adicional em Pucoins')
-    .fill('10')
+  await page.getByLabel('Desconto adicional em Pucoins').fill('10')
   const moveUp = page.getByRole('button', {
     name: 'Mover adicional 2 para cima',
   })
@@ -325,6 +325,14 @@ test('empresa cadastra, reordena pelo teclado e reabre adicionais na ordem salva
     .setInputFiles(
       fileURLToPath(new URL('../public/images/coffee.jpg', import.meta.url)),
     )
+  await page.getByLabel('Custo em Pucoins').fill('30')
+  await page.getByRole('button', { name: 'Cadastrar vantagem' }).click()
+  await expect(
+    page.getByText(
+      'Os descontos combinados devem manter o custo final positivo.',
+    ),
+  ).toBeVisible()
+  await page.getByLabel('Custo em Pucoins').fill('100')
   await page.getByRole('button', { name: 'Cadastrar vantagem' }).click()
   await expect(page.getByRole('heading', { name })).toBeVisible()
 
@@ -339,10 +347,30 @@ test('empresa cadastra, reordena pelo teclado e reabre adicionais na ordem salva
   await expect(page.getByLabel('Tipo de adicional').nth(1)).toContainText(
     'Brinde',
   )
-  await expect(
-    page.getByLabel('Desconto adicional em Pucoins'),
-  ).toHaveValue('10')
+  await expect(page.getByLabel('Desconto adicional em Pucoins')).toHaveValue(
+    '10',
+  )
   await expect(page.getByLabel('Brinde concedido')).toHaveValue('Café')
+  await expect(page.getByLabel('Categoria')).toContainText('Eventos')
+  const editUrl = page.url()
+  await logout(page)
+  await login(page, 'aluno')
+  await page.goto('/aluno/catalogo')
+  await page
+    .getByRole('article')
+    .filter({ hasText: name })
+    .getByRole('button', { name: 'Ver detalhes' })
+    .click()
+  await page.getByRole('button', { name: 'Quero resgatar' }).click()
+  await expect(page.getByText('−70 Pucoins')).toBeVisible()
+  await page.getByRole('button', { name: 'Confirmar resgate' }).click()
+  await expect(page.getByRole('dialog')).toContainText('Adicional 2: Café')
+  await page.getByRole('link', { name: 'Ver meus cupons' }).click()
+  await expect(page.getByText('Adicional 2: Café')).toBeVisible()
+
+  await logout(page)
+  await login(page, 'empresa')
+  await page.goto(editUrl)
   await page.getByRole('button', { name: 'Remover adicional 1' }).click()
   await page.getByRole('button', { name: 'Remover adicional 1' }).click()
   await page.getByRole('button', { name: 'Salvar alterações' }).click()
@@ -354,9 +382,9 @@ test('empresa cadastra, reordena pelo teclado e reabre adicionais na ordem salva
   await offer.getByRole('button', { name: 'Ver detalhes' }).click()
   await page.getByRole('button', { name: 'Quero resgatar' }).click()
   await expect(page.getByText('−80 Pucoins')).toBeVisible()
-  await expect(
-    page.getByText('Desconto adicional de 10 Pucoins'),
-  ).toHaveCount(0)
+  await expect(page.getByText('Desconto adicional de 10 Pucoins')).toHaveCount(
+    0,
+  )
   await expect(page.getByText('Adicional 2: Café')).toHaveCount(0)
 })
 
@@ -553,6 +581,31 @@ test('demonstração serializa resgates concorrentes e conserva saldo e históri
   expect(result.sum).toBe(280)
   await page.reload()
   await expect(page.getByLabel('Saldo de moedas')).toContainText('280')
+})
+
+test('demonstração repete o mesmo resgate sem criar outro débito', async ({
+  page,
+}) => {
+  await login(page)
+  const result = await page.evaluate(async () => {
+    const { api } = await import('/src/shared/lib/api.ts')
+    const preview = await api.redemptionPreview('event')
+    const key = crypto.randomUUID()
+    const [first, repeated] = await Promise.all([
+      api.redeem('event', key, preview.benefit),
+      api.redeem('event', key, preview.benefit),
+    ])
+    const statement = await api.transactions({ kind: 'RESGATE' })
+    return {
+      sameCoupon: first.id === repeated.id,
+      debits: statement.items.filter((item) => item.id === first.id).length,
+      balance: (await api.session())?.balance,
+      expectedBalance: preview.balance - preview.benefit.cost,
+    }
+  })
+  expect(result.sameCoupon).toBe(true)
+  expect(result.debits).toBe(1)
+  expect(result.balance).toBe(result.expectedBalance)
 })
 
 test('sessão expira por inatividade', async ({ page }) => {

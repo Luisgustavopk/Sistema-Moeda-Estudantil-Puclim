@@ -180,7 +180,9 @@ export function AdvantageFormPage() {
             <FormSelect id="category" control={form.control} name="category">
               {['Alimentação', 'Material', 'Eventos', 'Descontos'].map(
                 (value) => (
-                  <option key={value}>{value}</option>
+                  <option key={value} value={value}>
+                    {value}
+                  </option>
                 ),
               )}
             </FormSelect>

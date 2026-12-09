@@ -491,9 +491,19 @@ export const demoApi: PuclimApi = {
         demoAdvantageForRedemption(store, id),
       ),
     ),
-  redeem: (id, _requestKey, quote) =>
+  redeem: (id, requestKey, quote) =>
     withStore((store) => {
       const account = currentAccount(store, ['ALUNO'])
+      const operationKey = requestKey && `${account.id}:${requestKey.toLowerCase()}`
+      if (operationKey) {
+        const previousId = store.redemptionRequests?.[operationKey]
+        const previous = store.coupons.find((coupon) => coupon.id === previousId)
+        if (previous) {
+          if (previous.advantageId !== id)
+            throw new ApiError('A chave já foi usada com dados diferentes.', 409)
+          return effectiveCoupon(previous)
+        }
+      }
       const advantage = demoAdvantageForRedemption(store, id)
       const { benefit, eligible } = demoBenefitPreview(
         store,
@@ -506,8 +516,9 @@ export const demoApi: PuclimApi = {
           409,
         )
       if (
-        quote &&
-        (quote.version !== benefit.version || quote.cost !== benefit.cost)
+        quote
+          ? quote.version !== benefit.version || quote.cost !== benefit.cost
+          : !!benefit.additionalBenefits?.length
       )
         throw new ApiError(
           'As condições do resgate mudaram. Confira a prévia atualizada.',
@@ -543,6 +554,8 @@ export const demoApi: PuclimApi = {
       }
       account.balance -= benefit.cost
       store.coupons.unshift(coupon)
+      if (operationKey)
+        (store.redemptionRequests ??= {})[operationKey] = coupon.id
       ;(store.transactions[account.id] ||= []).unshift({
         id: coupon.id,
         date: coupon.date,

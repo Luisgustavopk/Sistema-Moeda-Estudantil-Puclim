@@ -23,6 +23,8 @@ export function AdditionalBenefitFields({
     name: 'additionalBenefits',
   })
   const values = useWatch({ control, name: 'additionalBenefits' })
+  const errors = formState.errors.additionalBenefits
+  const listError = errors?.root?.message ?? errors?.message
 
   function reindex() {
     const values = getValues('additionalBenefits')
@@ -48,7 +50,7 @@ export function AdditionalBenefitFields({
       </p>
       {additions.fields.map((addition, index) => {
         const type = values?.[index]?.type ?? addition.type
-        const errors = formState.errors.additionalBenefits?.[index]
+        const itemErrors = errors?.[index]
         return (
           <fieldset
             key={addition.id}
@@ -62,7 +64,7 @@ export function AdditionalBenefitFields({
               id={`additional-type-${addition.id}`}
               label="Tipo de adicional"
               className="full"
-              error={errors?.type?.message}
+              error={itemErrors?.type?.message}
             >
               <Select
                 id={`additional-type-${addition.id}`}
@@ -96,7 +98,7 @@ export function AdditionalBenefitFields({
                 id={`additional-gift-${addition.id}`}
                 label="Brinde concedido"
                 className="full"
-                error={errors?.gift?.message}
+                error={itemErrors?.gift?.message}
               >
                 <input
                   id={`additional-gift-${addition.id}`}
@@ -109,7 +111,7 @@ export function AdditionalBenefitFields({
               <Field
                 id={`additional-discount-${addition.id}`}
                 label="Desconto adicional em Pucoins"
-                error={errors?.discountCoins?.message}
+                error={itemErrors?.discountCoins?.message}
               >
                 <input
                   id={`additional-discount-${addition.id}`}
@@ -128,7 +130,7 @@ export function AdditionalBenefitFields({
                 id={`additional-cashback-${addition.id}`}
                 label="Cashback prometido em Pucoins"
                 hint="Fica pendente até haver uma fonte de financiamento autorizada."
-                error={errors?.cashbackCoins?.message}
+                error={itemErrors?.cashbackCoins?.message}
               >
                 <input
                   id={`additional-cashback-${addition.id}`}
@@ -186,9 +188,9 @@ export function AdditionalBenefitFields({
           </fieldset>
         )
       })}
-      {formState.errors.additionalBenefits?.message && (
+      {listError && (
         <p className="field-error full" role="alert">
-          {formState.errors.additionalBenefits.message}
+          {listError}
         </p>
       )}
       <div className="full">

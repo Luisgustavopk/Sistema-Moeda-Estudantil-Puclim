@@ -17,6 +17,7 @@ export interface DemoStore {
   transactions: Record<string, Transaction[]>
   advantages: (Advantage & { benefitVersion?: number })[]
   coupons: Coupon[]
+  redemptionRequests?: Record<string, string>
   notifications: Record<string, Notification[]>
 }
 const STORE_KEY = 'puclim.demo.v1'
