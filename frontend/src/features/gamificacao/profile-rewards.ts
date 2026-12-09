@@ -17,7 +17,7 @@ export interface RewardVisual {
   avatarInset?: number
   avatarShape?: 'ROUNDED' | 'CIRCLE' | 'SQUARE'
   motion?: 'NONE' | 'ORBIT' | 'CROWN' | 'SHIMMER' | 'LIGHTNING' | 'BLACK_HOLE'
-  bannerMotion?: 'NONE' | 'AURORA' | 'METEORS' | 'WAVES'
+  bannerMotion?: 'NONE' | 'AURORA' | 'METEORS' | 'WAVES' | 'ACCRETION'
   cycleMs?: number
 }
 export interface ProfileVisuals {

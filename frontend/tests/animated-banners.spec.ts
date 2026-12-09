@@ -64,6 +64,22 @@ const banners: ProfileReward[] = [
     },
   },
   {
+    id: 'accretion',
+    kind: 'BANNER',
+    name: 'Disco de acreção',
+    requirement: 'Alcance o nível 5',
+    requiredLevel: 5,
+    badgeId: null,
+    unlocked: true,
+    visual: {
+      icon: 'Orbit',
+      palette: 'COSMOS',
+      variant: 'PLAIN',
+      bannerMotion: 'ACCRETION',
+      cycleMs: 18000,
+    },
+  },
+  {
     id: 'future',
     kind: 'BANNER',
     name: 'Aurora do destaque',
@@ -84,22 +100,25 @@ const catalog = [
   ...basicDemoRewards(profile),
   ...banners,
   {
-    id: 'crown',
+    id: 'black-hole',
     kind: 'FRAME',
-    name: 'Coroa de teste',
+    name: 'Horizonte de eventos',
     requirement: 'Alcance o nível 5',
     requiredLevel: 5,
     badgeId: null,
     unlocked: true,
     visual: {
-      icon: 'Crown',
-      palette: 'GOLD',
-      variant: 'DOUBLE',
-      motion: 'CROWN',
-      cycleMs: 2400,
+      icon: 'Orbit',
+      palette: 'COSMOS',
+      variant: 'PLAIN',
+      avatarShape: 'CIRCLE',
+      motion: 'BLACK_HOLE',
+      cycleMs: 16000,
     },
   } as ProfileReward,
 ]
+const coverAnimation =
+  '.cover-aurora-band, .cover-meteor, .cover-wave, .cover-accretion-rings'
 
 for (const width of [390, 820, 1440]) {
   test(`fundos animados preservam galeria estática, pausa e seleção salva em ${width}px`, async ({
@@ -129,6 +148,7 @@ for (const width of [390, 820, 1440]) {
       ['aurora', 'Aurora do campus', 'AURORA'],
       ['meteors', 'Chuva de meteoros', 'METEORS'],
       ['golden-waves', 'Ondas douradas', 'WAVES'],
+      ['accretion', 'Disco de acreção', 'ACCRETION'],
     ]) {
       await page
         .getByRole('button', { name: `Fundo: ${name}`, exact: true })
@@ -137,9 +157,7 @@ for (const width of [390, 820, 1440]) {
       await expect(cover).toHaveAttribute('data-banner', id)
       await expect(cover).toHaveAttribute('data-banner-motion', motion)
       await expect(cover).toHaveAttribute('data-motion-playing', 'true')
-      const animated = cover
-        .locator('.cover-aurora-band, .cover-meteor, .cover-wave')
-        .first()
+      const animated = cover.locator(coverAnimation).first()
       await expect
         .poll(() =>
           animated.evaluate(
@@ -174,6 +192,10 @@ for (const width of [390, 820, 1440]) {
         .getByRole('button', { name: 'Ativar animação do fundo', exact: true })
         .click()
     }
+    await page.getByRole('button', { name: 'Molduras', exact: true }).click()
+    await page
+      .getByRole('button', { name: 'Moldura: Horizonte de eventos' })
+      .click()
     await page
       .getByRole('button', { name: 'Salvar perfil', exact: true })
       .click()
@@ -183,22 +205,47 @@ for (const width of [390, 820, 1440]) {
       }),
     ).toBeVisible()
     await page.reload()
-    await expect(cover).toHaveAttribute('data-banner-motion', 'WAVES')
+    await expect(cover).toHaveAttribute('data-banner-motion', 'ACCRETION')
     await page
       .getByRole('link', { name: 'Ver perfil público', exact: true })
       .click()
     const publicCover = page.locator(
       '.profile-showcase:not(.is-preview) .public-profile-hero > .profile-cover',
     )
-    await expect(publicCover).toHaveAttribute('data-banner', 'golden-waves')
-    await expect(publicCover).toHaveAttribute('data-banner-motion', 'WAVES')
+    await expect(publicCover).toHaveAttribute('data-banner', 'accretion')
+    await expect(publicCover).toHaveAttribute('data-banner-motion', 'ACCRETION')
+    const publicFrame = page.locator(
+      '.profile-showcase:not(.is-preview) .public-avatar',
+    )
+    await expect(publicFrame).toHaveAttribute('data-motion', 'BLACK_HOLE')
     await publicCover.scrollIntoViewIfNeeded()
     await expect(publicCover).toHaveAttribute('data-motion-playing', 'true')
+    const rings = publicCover.locator('.cover-accretion-rings')
+    const initial = await rings.evaluate(
+      (element) => getComputedStyle(element).transform,
+    )
+    await expect
+      .poll(() =>
+        rings.evaluate((element) => getComputedStyle(element).transform),
+      )
+      .not.toBe(initial)
     await page
-      .getByRole('button', { name: 'Pausar animação do fundo', exact: true })
+      .getByRole('button', { name: 'Pausar animações do perfil', exact: true })
       .focus()
     await page.keyboard.press('Enter')
     await expect(publicCover).toHaveAttribute('data-motion-playing', 'false')
+    await expect(publicFrame).toHaveAttribute('data-motion-playing', 'false')
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate((theme) => {
+        localStorage.setItem('puclim.theme', theme)
+        window.dispatchEvent(new Event('puclim:theme'))
+      }, theme)
+      await page
+        .locator('.profile-showcase:not(.is-preview) .public-profile-hero')
+        .screenshot({
+          path: testInfo.outputPath(`horizonte-${width}-${theme}.png`),
+        })
+    }
   })
 }
 
@@ -216,6 +263,7 @@ test('movimento reduzido mantém todos os fundos estáticos e o controle pausa f
     'Aurora do campus',
     'Chuva de meteoros',
     'Ondas douradas',
+    'Disco de acreção',
   ]) {
     await page
       .getByRole('button', { name: `Fundo: ${name}`, exact: true })
@@ -224,7 +272,7 @@ test('movimento reduzido mantém todos os fundos estáticos e o controle pausa f
     await expect(cover).toHaveAttribute('data-motion-playing', 'false')
     expect(
       await cover
-        .locator('.cover-aurora-band, .cover-meteor, .cover-wave')
+        .locator(coverAnimation)
         .first()
         .evaluate((element) => getComputedStyle(element).animationName),
     ).toBe('none')
@@ -235,7 +283,7 @@ test('movimento reduzido mantém todos os fundos estáticos e o controle pausa f
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.getByRole('button', { name: 'Molduras', exact: true }).click()
   await page
-    .getByRole('button', { name: 'Moldura: Coroa de teste', exact: true })
+    .getByRole('button', { name: 'Moldura: Horizonte de eventos', exact: true })
     .click()
   await cover.scrollIntoViewIfNeeded()
   await expect(

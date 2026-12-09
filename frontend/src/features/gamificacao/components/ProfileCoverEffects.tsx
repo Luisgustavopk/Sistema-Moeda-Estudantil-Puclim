@@ -31,22 +31,26 @@ export function ProfileCoverEffects({
           <span className="cover-aurora-horizon" />
         </>
       )}
+      {motion === 'ACCRETION' && <span className="cover-accretion-glow" />}
+      {(motion === 'METEORS' || motion === 'ACCRETION') && (
+        <span className="cover-stars">
+          {stars.map(([left, top]) => (
+            <span
+              key={`${left}-${top}`}
+              className="cover-star"
+              style={{ left: `${left}%`, top: `${top}%` }}
+            />
+          ))}
+        </span>
+      )}
       {motion === 'METEORS' && (
         <>
-          <span className="cover-stars">
-            {stars.map(([left, top]) => (
-              <span
-                key={`${left}-${top}`}
-                className="cover-star"
-                style={{ left: `${left}%`, top: `${top}%` }}
-              />
-            ))}
-          </span>
           <span className="cover-meteor" />
           <span className="cover-meteor" />
           <span className="cover-meteor" />
         </>
       )}
+      {motion === 'ACCRETION' && <span className="cover-accretion-rings" />}
       {motion === 'WAVES' &&
         [0, 1].map((layer) => (
           <span key={layer} className={`cover-wave cover-wave-${layer}`}>

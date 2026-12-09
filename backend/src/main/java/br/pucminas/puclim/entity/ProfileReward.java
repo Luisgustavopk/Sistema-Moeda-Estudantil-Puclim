@@ -40,7 +40,7 @@ public class ProfileReward {
         NONE, ORBIT, CROWN, SHIMMER, LIGHTNING, BLACK_HOLE
     }
     public enum BannerMotion {
-        NONE, AURORA, METEORS, WAVES
+        NONE, AURORA, METEORS, WAVES, ACCRETION
     }
 
     @Id

@@ -218,6 +218,7 @@ export function RewardOptions({
                           AURORA: 'Aurora',
                           METEORS: 'Meteoros',
                           WAVES: 'Ondas',
+                          ACCRETION: 'Anéis luminosos',
                         }[reward.visual.bannerMotion]
                       }
                     </span>

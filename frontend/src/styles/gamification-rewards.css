@@ -441,6 +441,8 @@
 .cover-star:nth-child(3n) {
   width: 3px;
   height: 3px;
+}
+.profile-cover[data-banner-motion='METEORS'] .cover-star:nth-child(3n) {
   animation: profile-cover-starlight var(--cover-cycle)
     cubic-bezier(0.77, 0, 0.175, 1) infinite alternate;
 }
@@ -485,6 +487,50 @@
   height: 100%;
   opacity: 1;
 }
+.profile-cover[data-banner-motion='ACCRETION'] {
+  background: #111729;
+  color: #dee9fb;
+}
+.cover-accretion-glow {
+  position: absolute;
+  inset: -80% -12%;
+  background:
+    radial-gradient(ellipse at 22% 58%, #fa794550, transparent 35%),
+    radial-gradient(ellipse at 48% 48%, #a247ed6b, transparent 49%),
+    radial-gradient(ellipse at 78% 42%, #37bbf464, transparent 42%);
+  animation: profile-cover-accretion-glow var(--cover-cycle) ease-in-out
+    infinite alternate;
+}
+.cover-accretion-rings {
+  position: absolute;
+  inset: auto -8% -160%;
+  height: 245%;
+  background: linear-gradient(
+    102deg,
+    #ffb33b,
+    #ff7f61 27%,
+    #c882ff 56%,
+    #52d7ff 84%
+  );
+  mask-image: radial-gradient(
+    ellipse closest-side,
+    transparent 66%,
+    #0005 69%,
+    transparent 71%,
+    transparent 77%,
+    #000b 80%,
+    transparent 82%,
+    transparent 87%,
+    #000e 90%,
+    transparent 92%,
+    transparent 95%,
+    #0007 97%,
+    transparent 100%
+  );
+  transform: rotate(-3deg);
+  animation: profile-cover-accretion-rings var(--cover-cycle) ease-in-out
+    infinite alternate;
+}
 .profile-cover[data-motion-playing='false'] .cover-scene * {
   animation-play-state: paused;
 }
@@ -523,6 +569,17 @@
 @keyframes profile-cover-wave {
   to {
     transform: translateX(-50%);
+  }
+}
+@keyframes profile-cover-accretion-glow {
+  to {
+    transform: translateX(9%) rotate(2deg);
+    opacity: 0.75;
+  }
+}
+@keyframes profile-cover-accretion-rings {
+  to {
+    transform: translate3d(-5%, -7%, 0) rotate(-1deg);
   }
 }
 @media (prefers-reduced-motion: reduce) {

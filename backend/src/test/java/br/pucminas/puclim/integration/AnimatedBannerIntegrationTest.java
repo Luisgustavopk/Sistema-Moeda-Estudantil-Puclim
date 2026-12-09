@@ -81,6 +81,6 @@ class AnimatedBannerIntegrationTest extends AbstractDatabaseTest {
                     assertFalse(option.path("unlocked").asBoolean());
                 }
             }
-        assertEquals(Set.of("AURORA", "METEORS", "WAVES"), effects);
+        assertEquals(Set.of("AURORA", "METEORS", "WAVES", "ACCRETION"), effects);
     }
 }
