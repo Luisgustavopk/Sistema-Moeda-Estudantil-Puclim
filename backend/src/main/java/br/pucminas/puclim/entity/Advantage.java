@@ -36,7 +36,7 @@ public class Advantage {
     @Column(length = 4096)
     public BenefitPolicyConfig benefitPolicy;
     @Convert(converter = BenefitConverters.Additionals.class)
-    @Column(name = "additional_benefits", length = 8192)
+    @Column(name = "additional_benefits", columnDefinition = "TEXT")
     public List<AdditionalBenefitConfig> additionalBenefits = List.of();
     @Column(nullable = false)
     public int benefitVersion = 1;

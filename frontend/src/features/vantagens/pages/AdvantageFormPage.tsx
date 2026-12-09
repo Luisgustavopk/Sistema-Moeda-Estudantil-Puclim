@@ -60,7 +60,13 @@ export function AdvantageFormPage() {
         ...advantage,
         benefitPolicy: advantage.benefitPolicy ?? { type: 'CUSTO_FIXO' },
         additionalBenefits: (advantage.additionalBenefits ?? []).map(
-          (additional, position) => ({ ...additional, position }),
+          (additional, position) => ({
+            ...additional,
+            position,
+            discountCoins: additional.discountCoins ?? undefined,
+            gift: additional.gift ?? undefined,
+            cashbackCoins: additional.cashbackCoins ?? undefined,
+          }),
         ),
         validityDays: advantage.validitySeconds
           ? advantage.validitySeconds / secondsPerDay

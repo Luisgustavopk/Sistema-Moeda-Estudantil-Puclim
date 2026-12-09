@@ -95,6 +95,11 @@ export function demoBenefitPreview(
       }
     }
   }
+  if (cost <= 0)
+    throw new ApiError(
+      'Esta vantagem está indisponível até a empresa ajustar os descontos.',
+      409,
+    )
   return {
     balance: account.balance,
     eligible,

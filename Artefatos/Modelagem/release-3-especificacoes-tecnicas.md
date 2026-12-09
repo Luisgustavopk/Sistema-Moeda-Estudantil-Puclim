@@ -1,6 +1,6 @@
 # Especificações técnicas de benefícios e resgates (Release 3)
 
-O Puclim já emite o cupom, envia os dados do resgate por e-mail e aplica as políticas de concessão com Strategy (2.2). O ciclo de vida do cupom usa State (2.3). A composição com Decorator (2.5) está detalhada como proposta. A emissão de um comprovante separado é a proposta complementar 2.4, com Factory Method. [Seleção da Release 3](release-3-lab05s01-selecao-gof.md)
+O Puclim emite cupons e envia os dados do resgate por e-mail. Strategy (2.2) calcula o benefício principal, Decorator (2.5) acrescenta os adicionais da vantagem e State (2.3) controla o ciclo de vida do cupom. A emissão de um comprovante separado é a proposta complementar 2.4, com Factory Method. [Seleção da Release 3](release-3-lab05s01-selecao-gof.md)
 
 ## Emissão de cupons e comprovantes com Factory Method (2.4)
 
@@ -66,7 +66,11 @@ O serviço checa a elegibilidade, a cotação e o saldo depois de obter os locks
 
 ### 2.5 · Benefícios adicionais com Decorator
 
-Cada adicional (`AdditionalBenefitConfig`) contém `key`, `type`, `position` e parâmetros. A chave é única por vantagem, a posição é única e consecutiva a partir de zero, e a empresa pode cadastrar até 20 adicionais ou nenhum. Os tipos são `BRINDE` (`gift`), `DESCONTO_EXTRA` (`discountCoins`) e `CASHBACK` (`cashbackCoins`). Valores em Pucoins são inteiros positivos. `AdvantageService` valida os parâmetros e verifica a titularidade da empresa no servidor. A migration aditiva `V17` persiste a configuração; qualquer alteração na lista, inclusive apenas na ordem, incrementa `benefitVersion` e invalida a prévia anterior mesmo que o custo não mude.
+Cada adicional (`AdditionalBenefitConfig`) contém `key`, `type`, `position` e parâmetros. A chave é única por vantagem e diferencia maiúsculas de minúsculas. A posição é única e consecutiva a partir de zero. A empresa pode cadastrar até 20 adicionais. Os tipos são `BRINDE` (`gift`), `DESCONTO_EXTRA` (`discountCoins`) e `CASHBACK` (`cashbackCoins`). Valores em Pucoins são inteiros positivos. `AdvantageService` valida os parâmetros e verifica a titularidade da empresa no servidor. Qualquer alteração na lista, inclusive apenas na ordem, incrementa `benefitVersion` e invalida a prévia anterior mesmo que o custo permaneça igual.
+
+A migration `V17` introduziu o armazenamento dos adicionais e das promessas de cashback. A `V18` amplia as colunas da configuração e do snapshot do cupom para `TEXT` e aplica à chave de cashback a mesma comparação que a API usa. No catálogo, vantagens com desconto extra exibem o rótulo **custo-base**. A prévia mostra quanto o aluno vai pagar.
+
+Ao editar uma vantagem, omitir `additionalBenefits` ou enviar `null` preserva a lista e revalida os descontos com o custo e a política informados. Para remover todos os adicionais, envie `[]`. Se uma configuração antiga reduzir o custo a zero ou menos, o servidor retorna `409` na prévia e no resgate até que a empresa corrija a vantagem.
 
 `BaseBenefit` implementa `BenefitComponent` com o resultado de Strategy calculado uma única vez por avaliação. `BenefitDecorator` envolve outro componente. `GiftDecorator`, `ExtraDiscountDecorator` e `CashbackDecorator` chamam `inner.evaluate()` antes de acrescentar seu efeito e preservam as concessões anteriores. `BenefitComposer` encadeia os adicionais elegíveis por `position`. Descontos são subtraídos em sequência do custo retornado por Strategy; a validação da configuração garante custo final inteiro e positivo para qualquer resultado permitido pela política. Sem adicionais elegíveis, o resultado é o de Strategy.
 
@@ -76,7 +80,7 @@ Cada adicional de cashback gera uma linha única por cupom e chave em `cashback_
 
 **Dependência de financiamento:** [`gamificacao-implementacao.md`](../gamificacao-implementacao.md) define fontes autorizadas para o Fundo e recompensas, mas não define uma fonte autorizada para cashback de vantagem. Portanto, não existe pagamento de cashback nesta implementação: mesmo após uso confirmado, a promessa permanece `PENDENTE`. Saldo disponível no Fundo, sozinho, não autoriza pagamento. Quando uma origem for aprovada pelo projeto, o pagamento deverá exigir essa autorização e uso confirmado, lançar crédito conciliado no extrato e impedir crédito duplicado por cupom e adicional. A tabela já garante a unicidade da promessa com `cashback_promises(coupon_id, additional_key)`; o fluxo futuro de pagamento ainda precisará aplicar idempotência a esse crédito.
 
-Os testes de integração cobrem a composição de custo 100 − 20 − 10 = 70, a inversão da ordem, a preservação do primeiro snapshot, a remoção dos adicionais (custo 80), replay sem duplicidade, cashback pendente antes e depois do uso sem financiamento e invalidação nos três estados terminais aplicáveis. O teste de navegador exercita cadastro, reordenação por teclado, reabertura da vantagem e prévia. Banco dedicado é obrigatório para os testes de integração.
+Os testes de integração cobrem a composição de custo 100 − 20 − 10 = 70, a inversão da ordem, a preservação do primeiro snapshot, a remoção dos adicionais (custo 80), a revalidação ao editar a vantagem, o replay sem duplicidade e a invalidação do cashback por doação, cancelamento e expiração. Também verificam que a promessa fica pendente após o uso sem financiamento autorizado. O teste no navegador com API e banco dedicados cadastra uma vantagem, reabre o formulário, reordena os adicionais pelo teclado, confere o cupom de 70 Pucoins e verifica o estorno de 70 no extrato após o cancelamento.
 
 ### 2.3 · Ciclo de vida dos resgates com State
 
@@ -85,10 +89,10 @@ Os testes de integração cobrem a composição de custo 100 − 20 − 10 = 70,
 | Origem | Quando a ação é permitida | Destino e efeitos |
 | --- | --- | --- |
 | `SOLICITADO` | O aluno é elegível, tem saldo para o custo efetivo e a vantagem está disponível. | `VALIDO`. Grava o prazo, o benefício concedido, o cupom, o débito e a operação. Enfileira os e-mails. |
-| `VALIDO` | A empresa titular confirma dentro do prazo. | `UTILIZADO`. Grava `usedAt` e `closedAt`. Nos novos cupons, publica `AdvantageConfirmed` para atualizar o progresso. |
-| `VALIDO` | O aluno titular doa dentro do prazo a uma beneficiária ativa. | `DOADO`. Grava `closedAt`, a doação, o lançamento `DOACAO` de valor zero e as notificações. |
-| `VALIDO` | O aluno titular cancela dentro do prazo um cupom emitido sob a nova regra. | `CANCELADO`. Grava `closedAt` e estorna `Coupon.cost` com um lançamento `ESTORNO_RESGATE` vinculado ao cupom. |
-| `VALIDO` | O job encontra um cupom com `expiresAt` definido e `now >= expiresAt`. | `EXPIRADO`. Grava `closedAt` quando processa o vencimento. O débito é preservado. |
+| `VALIDO` | A empresa titular ativa confirma dentro do prazo. | `UTILIZADO`. Grava `usedAt` e `closedAt` e registra a confirmação nas promessas de cashback pendentes. Nos novos cupons, publica `AdvantageConfirmed` para atualizar o progresso. |
+| `VALIDO` | O aluno titular doa dentro do prazo a uma beneficiária ativa. | `DOADO`. Grava `closedAt`, a doação, o lançamento `DOACAO` de valor zero e as notificações. Invalida o cashback pendente. |
+| `VALIDO` | O aluno titular cancela dentro do prazo um cupom emitido sob a nova regra. | `CANCELADO`. Grava `closedAt`, estorna `Coupon.cost` em um lançamento `ESTORNO_RESGATE` vinculado ao cupom e invalida o cashback pendente. |
+| `VALIDO` | O job encontra um cupom com `expiresAt` definido e `now >= expiresAt`. | `EXPIRADO`. Grava `closedAt`, invalida o cashback pendente e preserva o débito original. |
 
 `FinancialService` conduz emissão, confirmação, cancelamento e expiração. `CommunityService` conduz a doação. As transições disputam o mesmo lock de escrita do cupom. Quando uma ação precisa bloquear contas, esses locks vêm primeiro e seguem a ordem dos IDs. O serviço lê o relógio depois dos locks. Repetir o cancelamento retorna o mesmo cupom e o mesmo `closedAt`, com um único estorno. [Serviço financeiro](../../backend/src/main/java/br/pucminas/puclim/service/FinancialService.java) · [Doação](../../backend/src/main/java/br/pucminas/puclim/service/CommunityService.java)
 
@@ -100,12 +104,12 @@ A migration `V16` identifica emissões anteriores por `lifecycleManaged = false`
 
 ## Conferência dos diagramas
 
-A leitura dos PDFs e do código encontrou os pontos abaixo. Os testes descritos nas seções anteriores são critérios de aceite para as propostas.
+Os diagramas de classes, sequência, atividades e estados foram conferidos com a implementação de Strategy, Decorator e State. A emissão de um comprovante separado continua como proposta da funcionalidade 2.4.
 
-| Artefato | O que o desenho mostra e onde ajustar |
+| Artefato | O que o diagrama representa |
 | --- | --- |
-| [Diagrama de classes, páginas 3 a 6](diagrama_de_classe.pdf#page=3) | Cupom e doação correspondem a `Coupon` e `CouponDonation`. Os contratos de política, componente e comportamento correspondem a Strategy, Decorator e State. Emissores e documentos pertencem à proposta 2.4. Se ela for adotada, o diagrama deve mostrar a generalização dos emissores concretos para `DocumentIssuer` e a realização de `RedemptionDocument` pelos produtos. |
-| [Sequência das US13, US16 e US19](D.Sequencia.pdf#page=4) | Na US13, o cadastro passa por `AdvantageController` e `AdvantageService`. Na US16, o aluno vem da sessão e a transação aparece no código como `LedgerEntry` e `Operation`. O passo `exibirCupomEComprovante()` deve distinguir a exibição do cupom, que já existe, da consulta proposta do comprovante. Na US19, separar a consulta do código da confirmação explícita em outra requisição. |
-| [Diagrama de atividades](Diagrama%20de%20Atividades.pdf) | O desenho de Strategy confere saldo antes do cálculo final. Para autorizar o débito, a comparação deve usar o custo efetivo depois de Strategy e Decorator. O fluxo dos adicionais mostra a composição e o cashback pendente. O vencimento parte do job do servidor. As notificações e os eventos dependem dos efeitos da transição. |
-| [Diagrama de estados do resgate](Estado/puclim_resgate_estado.pdf) | Os seis estados do resgate coincidem com `EstadoResgate`. A escolha da política acompanha a configuração e a ativação da vantagem. O número de adicionais determina se há componentes a encadear. [Estado da política](Estado/puclim_2_2_strategy.pdf) · [Estado dos adicionais](Estado/puclim_2_5_decorator.pdf) |
-| [Componentes](diagrama_componetes.pdf) e [implantação](diagrama-de-implanta%C3%A7%C3%A3o.pdf) | Vantagens cuida do cadastro, Financeiro do débito, Cupons do uso e Conquistas do progresso. A implantação mostra a SPA, a API Spring Boot, a persistência e a Outbox no backend. Na proposta, os emissores rodam no mesmo processo Spring Boot e aproveitam a fila de envio. |
+| [Diagrama de classes, páginas 3 a 6](diagrama_de_classe.pdf#page=3) | As pranchas usam os nomes da implementação. `BenefitPolicy.calculate` devolve `Adjustment`, `BenefitService` monta `BenefitResult` e `BenefitComposer` encadeia os adicionais. `Coupon` guarda `BenefitSnapshot` e pode ter promessas de cashback. `RedemptionContext` usa `RedemptionStatus` para resolver um `RedemptionState`, com `TerminalState` compartilhado pelos quatro estados terminais. |
+| [Sequência das US13, US16 e US19](D.Sequencia.pdf#page=4) | A US13 mostra o cadastro da política, dos adicionais e da validade. A US16 usa a chave de idempotência e a cotação, confere o saldo pelo custo final e exibe o cupom. No código, o débito fica em `LedgerEntry` e o resultado idempotente em `Operation`. A US19 tem um quadro para consulta por `GET` e outro para confirmação explícita de uso por `POST`. |
+| [Diagrama de atividades](Diagrama%20de%20Atividades.pdf) | O saldo é conferido após o cálculo com Strategy e Decorator. O fluxo de composição mostra o benefício gravado no cupom e a promessa de cashback pendente. O fluxo do ciclo de vida delega a decisão ao State e representa o estorno no cancelamento e os efeitos executados conforme a transição. |
+| [Diagrama de estados do resgate](Estado/puclim_resgate_estado.pdf) | Os seis estados correspondem a `RedemptionStatus`. As transições mostram o débito na emissão, as condições de uso e doação, o estorno no cancelamento e a expiração automática. Doação, cancelamento e expiração invalidam o cashback pendente. [Estado da política](Estado/puclim_2_2_strategy.pdf) · [Estado dos adicionais](Estado/puclim_2_5_decorator.pdf) |
+| [Componentes](diagrama_componetes.pdf) e [implantação](diagrama-de-implanta%C3%A7%C3%A3o.pdf) | Vantagens cuida do cadastro, Financeiro do débito, Cupons do uso e Conquistas do progresso. A implantação mostra a SPA, a API Spring Boot, o banco de dados e o envio de e-mails via Outbox. |

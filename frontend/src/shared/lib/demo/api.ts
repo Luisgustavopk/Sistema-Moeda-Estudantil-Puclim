@@ -433,7 +433,6 @@ export const demoApi: PuclimApi = {
   saveAdvantage: (input, id) =>
     withStore((store) => {
       const account = company(store)
-      validateAdvantage(input)
       if (id) {
         const advantage = store.advantages.find(
           (value) => value.id === id && value.companyId === account.id,
@@ -441,23 +440,26 @@ export const demoApi: PuclimApi = {
         if (!advantage) throw new ApiError('Vantagem não encontrada.', 404)
         const additionalBenefits =
           input.additionalBenefits ?? advantage.additionalBenefits ?? []
+        const benefitPolicy = input.benefitPolicy ?? advantage.benefitPolicy
+        validateAdvantage({ ...input, additionalBenefits, benefitPolicy })
         if (
           input.cost !== advantage.cost ||
           JSON.stringify(additionalBenefits) !==
             JSON.stringify(advantage.additionalBenefits ?? []) ||
           (input.validitySeconds ?? null) !==
             (advantage.validitySeconds ?? null) ||
-          (input.benefitPolicy &&
-            JSON.stringify(input.benefitPolicy) !==
-              JSON.stringify(advantage.benefitPolicy))
+          JSON.stringify(benefitPolicy) !==
+            JSON.stringify(advantage.benefitPolicy)
         )
           advantage.benefitVersion = (advantage.benefitVersion ?? 1) + 1
         Object.assign(advantage, input, {
           additionalBenefits,
+          benefitPolicy,
           validitySeconds: input.validitySeconds ?? null,
         })
         return advantage
       }
+      validateAdvantage(input)
       const additionalBenefits = input.additionalBenefits ?? []
       const advantage = {
         ...input,

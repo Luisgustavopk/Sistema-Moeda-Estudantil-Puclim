@@ -2,6 +2,8 @@ package br.pucminas.puclim.benefit;
 
 import java.util.ArrayList;
 
+import br.pucminas.puclim.exception.ApiException;
+
 public final class ExtraDiscountDecorator extends BenefitDecorator {
     private final AdditionalBenefitConfig config;
 
@@ -17,7 +19,7 @@ public final class ExtraDiscountDecorator extends BenefitDecorator {
         var snapshot = result.benefit();
         long cost = Math.subtractExact(snapshot.cost(), config.discountCoins());
         if (cost <= 0)
-            throw new IllegalStateException("A composição calculou um custo inválido.");
+            throw new ApiException(409, "Esta vantagem está indisponível até a empresa ajustar os descontos.");
         var grants = new ArrayList<>(snapshot.additionalBenefits());
         grants.add(new GrantedAdditionalBenefit(config.key(), config.type(), config.position(),
                 config.discountCoins(), "Desconto adicional de " + config.discountCoins() + " Pucoins"));

@@ -48,6 +48,6 @@ public class Coupon {
     @Column(nullable = false)
     public boolean lifecycleManaged;
     @Convert(converter = BenefitConverters.Snapshot.class)
-    @Column(length = 8192)
+    @Column(columnDefinition = "TEXT")
     public BenefitSnapshot benefitSnapshot;
 }

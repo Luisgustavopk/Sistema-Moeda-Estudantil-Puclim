@@ -37,7 +37,8 @@ export function AdvantageCard({
   const variableCost =
     policy === 'DESCONTO_MOEDAS' ||
     policy === 'PROGRESSIVA' ||
-    policy === 'MERITO'
+    policy === 'MERITO' ||
+    advantage.additionalBenefits?.some(({ type }) => type === 'DESCONTO_EXTRA')
   return (
     <article className="card offer-card">
       <div className="offer-image">

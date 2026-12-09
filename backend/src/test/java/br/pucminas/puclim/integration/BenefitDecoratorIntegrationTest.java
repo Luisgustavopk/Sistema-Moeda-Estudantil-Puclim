@@ -102,6 +102,100 @@ class BenefitDecoratorIntegrationTest extends AbstractDatabaseTest {
     }
 
     @Test
+    void cashbackKeysDifferingOnlyByCaseProduceSeparatePromises() throws Exception {
+        var fixture = data.academic();
+        var owner = data.partner("EMPRESA");
+        var advantage = data.advantage(owner, 20);
+        data.transfer(fixture, 100, "Cashback com duas chaves");
+        String path = "/vantagens/" + advantage.id();
+
+        owner.client().expect("PUT", path, configured(advantage,
+                List.of(cashback("A", 0, 5), cashback("A", 1, 10))), 400);
+        owner.client().ok("PUT", path, configured(advantage,
+                List.of(cashback("A", 0, 5), cashback("a", 1, 10))));
+
+        var issued = data.redeem(fixture.student(), advantage);
+        assertGrantOrder(issued, "A", "a");
+        assertEquals(Map.of("A", 5L, "a", 10L), jdbc.query(
+                "select additional_key, amount from cashback_promises where coupon_id = ?",
+                rows -> {
+                    Map<String, Long> amounts = new HashMap<>();
+                    while (rows.next())
+                        amounts.put(rows.getString("additional_key"), rows.getLong("amount"));
+                    return amounts;
+                }, issued.path("id").asString()));
+    }
+
+    @Test
+    void maximumGiftConfigurationSurvivesIssuanceAndCouponLookup() throws Exception {
+        var fixture = data.academic();
+        var owner = data.partner("EMPRESA");
+        var advantage = data.advantage(owner, 20);
+        data.transfer(fixture, 100, "Resgate com vinte brindes");
+        String description = "Vale café: " + "\"\\".repeat(93) + "fim";
+        List<Map<String, Object>> additions = new ArrayList<>();
+        List<String> keys = new ArrayList<>();
+        for (int position = 0; position < 20; position++) {
+            String key = "brinde-" + "a".repeat(71) + "%02d".formatted(position);
+            keys.add(key);
+            additions.add(Map.of("key", key, "type", "BRINDE", "position", position, "gift", description));
+        }
+        owner.client().ok("PUT", "/vantagens/" + advantage.id(), configured(advantage, additions));
+
+        var issued = data.redeem(fixture.student(), advantage);
+        var stored = owner.client().ok("GET", "/cupons/" + issued.path("code").asString(), null);
+        assertGrantOrder(stored, keys.toArray(String[]::new));
+        for (var grant : stored.path("benefit").path("additionalBenefits"))
+            assertEquals(description, grant.path("description").asString());
+    }
+
+    @Test
+    void editingCostOrPolicyRevalidatesStoredAdditionsWhenListIsOmitted() throws Exception {
+        var fixture = data.academic();
+        var student = fixture.student().client();
+        var owner = data.partner("EMPRESA");
+        var advantage = data.advantage(owner, 100);
+        String path = "/vantagens/" + advantage.id();
+        String previewPath = path + "/resgates/previa";
+        owner.client().ok("PUT", path, configured(advantage, List.of(discount("extra", 0))));
+        var original = student.ok("GET", previewPath, null).path("benefit");
+
+        var edit = new HashMap<>(advantage.input());
+        edit.put("cost", 10);
+        owner.client().expect("PUT", path, edit, 400);
+        edit.put("cost", 100);
+        edit.put("benefitPolicy", Map.of("type", "DESCONTO_MOEDAS", "discountCoins", 90));
+        owner.client().expect("PUT", path, edit, 400);
+        assertEquals(original, student.ok("GET", previewPath, null).path("benefit"));
+
+        edit.put("benefitPolicy", Map.of("type", "DESCONTO_MOEDAS", "discountCoins", 20));
+        owner.client().ok("PUT", path, edit);
+        var updated = student.ok("GET", previewPath, null).path("benefit");
+        assertEquals(70, updated.path("cost").asLong());
+        assertEquals("extra", updated.path("additionalBenefits").get(0).path("key").asString());
+    }
+
+    @Test
+    void invalidPreviouslySavedDiscountCannotBeQuotedOrDebited() throws Exception {
+        var fixture = data.academic();
+        var student = fixture.student().client();
+        var owner = data.partner("EMPRESA");
+        var advantage = data.advantage(owner, 20);
+        String path = "/vantagens/" + advantage.id();
+        data.transfer(fixture, 100, "Saldo para testar configuração antiga");
+        owner.client().ok("PUT", path, configured(advantage, List.of(discount("extra", 0))));
+        jdbc.update("update advantages set cost=? where id=?", 10, advantage.id());
+
+        student.expect("GET", path + "/resgates/previa", null, 409);
+        student.result(student.call("POST", path + "/resgates", null, UUID.randomUUID().toString()), 409);
+        assertEquals(100, balance(fixture.student().id()));
+        assertEquals(0, student.ok("GET", "/cupons", null).path("total").asInt());
+
+        owner.client().ok("PUT", path, configured(advantage, List.of()));
+        assertEquals(20, data.redeem(fixture.student(), advantage).path("cost").asLong());
+    }
+
+    @Test
     void donationCancellationAndExpirationInvalidateEveryPendingPromise() throws Exception {
         var fixture = data.academic();
         var student = fixture.student().client();
@@ -155,8 +249,7 @@ class BenefitDecoratorIntegrationTest extends AbstractDatabaseTest {
 
     private Map<String, Object> quote(JsonNode preview) {
         var benefit = preview.path("benefit");
-        return Map.of("quote", Map.of("version", benefit.path("version").asInt(),
-                "cost", benefit.path("cost").asLong()));
+        return Map.of("version", benefit.path("version").asInt(), "cost", benefit.path("cost").asLong());
     }
 
     private void assertGrantOrder(JsonNode coupon, String... keys) {

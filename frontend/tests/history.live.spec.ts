@@ -5,6 +5,7 @@ import {
   type Page,
 } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
 import type {
   Account,
   Coupon,
@@ -67,11 +68,7 @@ async function login(page: Page, name: string) {
   await expect(page).not.toHaveURL(/\/login$/)
 }
 
-test('históricos reais paginam, filtram, exportam e corrigem a última página após utilizar cupom', async ({
-  page,
-  request,
-}, info) => {
-  test.setTimeout(120000)
+async function registerHistoryActors(request: APIRequestContext) {
   const suffix = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`
   const partner = async (kind: string) => {
     const login = `${kind.toLowerCase()}${suffix}`
@@ -130,13 +127,28 @@ test('históricos reais paginam, filtram, exportam e corrigem a última página 
     course: 'Computação',
     institutionId: institution.id,
   })
+  return {
+    student,
+    studentLogin,
+    suffix,
+    registerCompany: () => partner('EMPRESA'),
+  }
+}
+
+test('históricos reais paginam, filtram, exportam e corrigem a última página após utilizar cupom', async ({
+  page,
+  request,
+}, info) => {
+  test.setTimeout(120000)
+  const { student, studentLogin, suffix, registerCompany } =
+    await registerHistoryActors(request)
   for (let i = 0; i < 15; i++)
     await call(request, 'POST', '/transferencias', {
       studentId: student.id,
       amount: 10,
       reason: `Histórico lote ${String(i).padStart(2, '0')}`,
     })
-  const company = await partner('EMPRESA')
+  const company = await registerCompany()
   await call(request, 'POST', '/auth/login', { login: company.login, password })
   const png = await page.evaluate(() => {
     const canvas = document.createElement('canvas')
@@ -246,4 +258,133 @@ test('históricos reais paginam, filtram, exportam e corrigem a última página 
     path: info.outputPath('cupons-api-real-mobile.png'),
     fullPage: true,
   })
+})
+
+test('Decorator na API real preserva a ordem dos adicionais e estorna o custo final', async ({
+  baseURL,
+  browser,
+  page,
+  request,
+}) => {
+  const { student, studentLogin, registerCompany } =
+    await registerHistoryActors(request)
+  await call(request, 'POST', '/transferencias', {
+    studentId: student.id,
+    amount: 100,
+    reason: 'Saldo para resgate com adicionais',
+  })
+  const company = await registerCompany()
+  const name = `Vantagem com adicionais ${company.login}`
+  await login(page, company.login)
+  await page.goto('/empresa/vantagens/nova')
+  await page.getByLabel('Nome da vantagem').fill(name)
+  await page
+    .getByLabel('Descrição e instruções de uso')
+    .fill('Resgate com brinde, desconto adicional e cashback.')
+  await page.getByLabel('Custo em Pucoins').fill('100')
+  await page.getByLabel('Validade do cupom (dias)').fill('1')
+  await page.getByLabel('Tipo de benefício').click()
+  await page
+    .getByRole('option', { name: 'Desconto em Pucoins', exact: true })
+    .click()
+  await page.getByLabel('Desconto em Pucoins').fill('20')
+  const add = page.getByRole('button', { name: 'Adicionar benefício' })
+  await add.click()
+  await page.getByLabel('Brinde concedido').fill('Café')
+  await add.click()
+  await page.getByLabel('Tipo de adicional').nth(1).click()
+  await page.getByRole('option', { name: 'Desconto extra em Pucoins' }).click()
+  await page.getByLabel('Desconto adicional em Pucoins').fill('10')
+  await add.click()
+  await page.getByLabel('Tipo de adicional').nth(2).click()
+  await page.getByRole('option', { name: 'Cashback', exact: true }).click()
+  await page.getByLabel('Cashback prometido em Pucoins').fill('5')
+  await page
+    .getByLabel('Foto da vantagem')
+    .setInputFiles(
+      fileURLToPath(new URL('../public/images/coffee.jpg', import.meta.url)),
+    )
+  await page.getByRole('button', { name: 'Cadastrar vantagem' }).click()
+  await expect(page.getByRole('heading', { name })).toBeVisible()
+
+  const offer = page.getByRole('article').filter({ hasText: name })
+  await offer.getByRole('link', { name: 'Editar' }).click()
+  await expect(page.getByLabel('Brinde concedido')).toHaveValue('Café')
+  const moveDiscount = page.getByRole('button', {
+    name: 'Mover adicional 2 para cima',
+  })
+  await moveDiscount.focus()
+  await moveDiscount.press('Enter')
+  await page.getByLabel('Brinde concedido').fill('Café especial')
+  await page.getByRole('button', { name: 'Salvar alterações' }).click()
+  await expect(page).toHaveURL(/\/empresa\/vantagens$/)
+
+  const studentPage = await browser.newPage({ baseURL })
+  try {
+    await login(studentPage, studentLogin)
+    await studentPage.goto('/aluno/catalogo')
+    await studentPage
+      .getByRole('article')
+      .filter({ hasText: name })
+      .getByRole('button', { name: 'Ver detalhes' })
+      .click()
+    await studentPage.getByRole('button', { name: 'Quero resgatar' }).click()
+    await expect(
+      studentPage.getByText('−70 Pucoins', { exact: true }),
+    ).toBeVisible()
+    const issuedResponse = studentPage.waitForResponse(
+      (response) =>
+        /\/api\/vantagens\/[^/]+\/resgates$/.test(response.url()) &&
+        response.request().method() === 'POST',
+    )
+    await studentPage.getByRole('button', { name: 'Confirmar resgate' }).click()
+    const response = await issuedResponse
+    expect(response.ok()).toBe(true)
+    const issued: Coupon = await response.json()
+    expect(issued).toMatchObject({ cost: 70, status: 'VALIDO' })
+    expect(issued.expiresAt).toBeTruthy()
+    const companyCoupon = await call<Coupon>(
+      page.request,
+      'GET',
+      `/cupons/${issued.code}`,
+    )
+    expect(companyCoupon.benefit?.additionalBenefits).toMatchObject([
+      { type: 'DESCONTO_EXTRA', position: 0, value: 10 },
+      { type: 'BRINDE', position: 1, description: 'Café especial' },
+      { type: 'CASHBACK', position: 2, value: 5 },
+    ])
+
+    await studentPage.getByRole('link', { name: 'Ver meus cupons' }).click()
+    const card = studentPage
+      .getByRole('article')
+      .filter({ hasText: issued.code })
+    await expect(card.getByText('Adicional 2: Café especial')).toBeVisible()
+    await card.getByRole('button', { name: 'Cancelar resgate' }).click()
+    await studentPage
+      .getByRole('button', { name: 'Confirmar cancelamento' })
+      .click()
+    await expect(card.getByText('Cancelado', { exact: true })).toBeVisible()
+
+    const account = await call<Account>(
+      studentPage.request,
+      'GET',
+      '/auth/session',
+    )
+    expect(account.balance).toBe(100)
+    const statement = await call<StatementPage>(
+      studentPage.request,
+      'GET',
+      '/conta/extrato',
+    )
+    expect(
+      statement.items.filter(
+        ({ kind }) => kind === 'RESGATE' || kind === 'ESTORNO_RESGATE',
+      ),
+    ).toMatchObject([
+      { kind: 'ESTORNO_RESGATE', amount: 70 },
+      { kind: 'RESGATE', amount: -70 },
+    ])
+  } finally {
+    await studentPage.close()
+  }
 })

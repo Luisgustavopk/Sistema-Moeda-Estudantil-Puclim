@@ -93,9 +93,9 @@ export interface AdditionalBenefitConfig {
   key: string
   type: AdditionalBenefitType
   position: number
-  discountCoins?: number
-  gift?: string
-  cashbackCoins?: number
+  discountCoins?: number | null
+  gift?: string | null
+  cashbackCoins?: number | null
 }
 
 export interface GrantedAdditionalBenefit {

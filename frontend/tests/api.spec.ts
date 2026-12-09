@@ -13,6 +13,63 @@ const student = {
   institutionId: 'institution',
 }
 
+test('catálogo indica custo-base quando um adicional reduz o custo do resgate', async ({
+  page,
+}) => {
+  const advantage = {
+    id: 'desconto-adicional',
+    name: 'Kit de papelaria',
+    description: 'Material escolar com desconto adicional.',
+    companyName: 'Papelaria parceira',
+    category: 'Material',
+    photo: '/images/fallback.svg',
+    cost: 100,
+    active: true,
+    benefitPolicy: { type: 'CUSTO_FIXO' },
+    additionalBenefits: [
+      {
+        key: 'desconto',
+        position: 0,
+        type: 'DESCONTO_EXTRA',
+        discountCoins: 10,
+      },
+    ],
+  }
+  await page.route(
+    (url) => url.pathname.startsWith('/api/'),
+    async (route) => {
+      const path = new URL(route.request().url()).pathname
+      if (path === '/api/auth/session')
+        return route.fulfill({ json: { ...student, balance: 90 } })
+      if (path === '/api/vantagens') return route.fulfill({ json: [advantage] })
+      if (path === `/api/vantagens/${advantage.id}/resgates/previa`)
+        return route.fulfill({
+          json: {
+            balance: 90,
+            eligible: true,
+            benefit: {
+              type: 'CUSTO_FIXO',
+              version: 1,
+              baseCost: 100,
+              cost: 90,
+            },
+          },
+        })
+      return route.fulfill({ json: historyJson(route, []) })
+    },
+  )
+  await page.goto('/aluno/catalogo')
+  const offer = page.getByRole('article').filter({ hasText: advantage.name })
+  for (const width of [390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(offer.getByText('custo-base')).toBeVisible()
+    await expect(offer.getByText('Faltam 10 Pucoins')).toHaveCount(0)
+  }
+  await offer.getByRole('button', { name: 'Ver detalhes' }).click()
+  await page.getByRole('button', { name: 'Quero resgatar' }).click()
+  await expect(page.getByText('−90 Pucoins')).toBeVisible()
+})
+
 test('uma resposta de sessão atrasada não restaura a conta após logout', async ({
   page,
 }) => {

@@ -60,9 +60,8 @@ public class AdvantageService {
         if (id != null && !v.company.id.equals(company.id))
             throw ApiException.forbidden();
         var policy = benefits.normalize(input.benefitPolicy() == null ? v.policy() : input.benefitPolicy(), input.cost());
-        var additionalBenefits = input.additionalBenefits() == null && id != null
-                ? v.additionalBenefits
-                : benefits.normalizeAdditionalBenefits(input.additionalBenefits(), policy, input.cost());
+        var configuredBenefits = input.additionalBenefits() == null ? v.additionalBenefits : input.additionalBenefits();
+        var additionalBenefits = benefits.normalizeAdditionalBenefits(configuredBenefits, policy, input.cost());
         if (id != null && (v.cost != input.cost() || !v.policy().equals(policy)
                 || !Objects.equals(v.validitySeconds, input.validitySeconds())
                 || !Objects.equals(v.additionalBenefits, additionalBenefits)))
