@@ -24,6 +24,7 @@ import {
 } from '@/shared/components/ui/Feedback'
 import { AdvantagePhoto } from '../components/AdvantageCard'
 import { BenefitPolicyFields } from '../components/BenefitPolicyFields'
+import { AdditionalBenefitFields } from '../components/AdditionalBenefitFields'
 export function AdvantageFormPage() {
   const { id } = useParams()
   const { user } = useAuth()
@@ -49,6 +50,7 @@ export function AdvantageFormPage() {
       category: 'Alimentação',
       active: true,
       benefitPolicy: { type: 'CUSTO_FIXO' },
+      additionalBenefits: [],
     },
   })
   const { reset } = form
@@ -57,6 +59,9 @@ export function AdvantageFormPage() {
       reset({
         ...advantage,
         benefitPolicy: advantage.benefitPolicy ?? { type: 'CUSTO_FIXO' },
+        additionalBenefits: (advantage.additionalBenefits ?? []).map(
+          (additional, position) => ({ ...additional, position }),
+        ),
         validityDays: advantage.validitySeconds
           ? advantage.validitySeconds / secondsPerDay
           : undefined,
@@ -73,7 +78,13 @@ export function AdvantageFormPage() {
       const photo = file ? await vantagensApi.uploadPhoto(file) : values.photo
       const validitySeconds =
         validityDays == null ? null : Math.round(validityDays * secondsPerDay)
-      return vantagensApi.save({ ...values, photo, validitySeconds }, id)
+      const additionalBenefits = values.additionalBenefits.map(
+        (additional, position) => ({ ...additional, position }),
+      )
+      return vantagensApi.save(
+        { ...values, photo, validitySeconds, additionalBenefits },
+        id,
+      )
     },
   )
   const errors = form.formState.errors
@@ -202,6 +213,7 @@ export function AdvantageFormPage() {
             />
           </Field>
           <BenefitPolicyFields form={form} />
+          <AdditionalBenefitFields form={form} />
           <Field
             id="photo"
             label="Foto da vantagem"

@@ -292,6 +292,74 @@ test('empresa cadastra foto, edita e preserva cupons emitidos', async ({
   ).toHaveCount(0)
 })
 
+test('empresa cadastra, reordena pelo teclado e reabre adicionais na ordem salva', async ({
+  page,
+}) => {
+  const name = `Composição Decorator ${Date.now()}`
+  await login(page, 'empresa')
+  await page.goto('/empresa/vantagens/nova')
+  await page.getByLabel('Nome da vantagem').fill(name)
+  await page
+    .getByLabel('Descrição e instruções de uso')
+    .fill('Resgate com benefício principal e adicionais em ordem configurável.')
+  await page.getByLabel('Custo em Pucoins').fill('100')
+  await chooseOption(page.getByLabel('Tipo de benefício'), 'DESCONTO_MOEDAS')
+  await page.getByLabel('Desconto em Pucoins').fill('20')
+  await page.getByRole('button', { name: 'Adicionar benefício' }).click()
+  await page.getByLabel('Brinde concedido').fill('Café')
+  await page.getByRole('button', { name: 'Adicionar benefício' }).click()
+  await chooseOption(
+    page.getByLabel('Tipo de adicional').nth(1),
+    'DESCONTO_EXTRA',
+  )
+  await page
+    .getByLabel('Desconto adicional em Pucoins')
+    .fill('10')
+  const moveUp = page.getByRole('button', {
+    name: 'Mover adicional 2 para cima',
+  })
+  await moveUp.focus()
+  await moveUp.press('Enter')
+  await page
+    .getByLabel('Foto da vantagem')
+    .setInputFiles(
+      fileURLToPath(new URL('../public/images/coffee.jpg', import.meta.url)),
+    )
+  await page.getByRole('button', { name: 'Cadastrar vantagem' }).click()
+  await expect(page.getByRole('heading', { name })).toBeVisible()
+
+  await page
+    .getByRole('article')
+    .filter({ hasText: name })
+    .getByRole('link', { name: 'Editar' })
+    .click()
+  await expect(page.getByLabel('Tipo de adicional').nth(0)).toContainText(
+    'Desconto extra em Pucoins',
+  )
+  await expect(page.getByLabel('Tipo de adicional').nth(1)).toContainText(
+    'Brinde',
+  )
+  await expect(
+    page.getByLabel('Desconto adicional em Pucoins'),
+  ).toHaveValue('10')
+  await expect(page.getByLabel('Brinde concedido')).toHaveValue('Café')
+  await page.getByRole('button', { name: 'Remover adicional 1' }).click()
+  await page.getByRole('button', { name: 'Remover adicional 1' }).click()
+  await page.getByRole('button', { name: 'Salvar alterações' }).click()
+  await expect(page).toHaveURL(/\/empresa\/vantagens$/)
+  await logout(page)
+  await login(page, 'aluno')
+  await page.goto('/aluno/catalogo')
+  const offer = page.getByRole('article').filter({ hasText: name })
+  await offer.getByRole('button', { name: 'Ver detalhes' }).click()
+  await page.getByRole('button', { name: 'Quero resgatar' }).click()
+  await expect(page.getByText('−80 Pucoins')).toBeVisible()
+  await expect(
+    page.getByText('Desconto adicional de 10 Pucoins'),
+  ).toHaveCount(0)
+  await expect(page.getByText('Adicional 2: Café')).toHaveCount(0)
+})
+
 test('cupom que vence sai das ações de uso e aparece entre os expirados', async ({
   page,
 }) => {

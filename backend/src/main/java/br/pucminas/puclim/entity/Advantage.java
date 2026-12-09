@@ -1,8 +1,10 @@
 package br.pucminas.puclim.entity;
 
 import java.util.UUID;
+import java.util.List;
 
 import br.pucminas.puclim.benefit.BenefitConverters;
+import br.pucminas.puclim.benefit.AdditionalBenefitConfig;
 import br.pucminas.puclim.benefit.BenefitPolicyConfig;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
@@ -33,6 +35,9 @@ public class Advantage {
     @Convert(converter = BenefitConverters.Policy.class)
     @Column(length = 4096)
     public BenefitPolicyConfig benefitPolicy;
+    @Convert(converter = BenefitConverters.Additionals.class)
+    @Column(name = "additional_benefits", length = 8192)
+    public List<AdditionalBenefitConfig> additionalBenefits = List.of();
     @Column(nullable = false)
     public int benefitVersion = 1;
     public Long validitySeconds;

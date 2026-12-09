@@ -60,8 +60,12 @@ public class AdvantageService {
         if (id != null && !v.company.id.equals(company.id))
             throw ApiException.forbidden();
         var policy = benefits.normalize(input.benefitPolicy() == null ? v.policy() : input.benefitPolicy(), input.cost());
+        var additionalBenefits = input.additionalBenefits() == null && id != null
+                ? v.additionalBenefits
+                : benefits.normalizeAdditionalBenefits(input.additionalBenefits(), policy, input.cost());
         if (id != null && (v.cost != input.cost() || !v.policy().equals(policy)
-                || !Objects.equals(v.validitySeconds, input.validitySeconds())))
+                || !Objects.equals(v.validitySeconds, input.validitySeconds())
+                || !Objects.equals(v.additionalBenefits, additionalBenefits)))
             v.benefitVersion = Math.incrementExact(v.benefitVersion);
         v.company = company;
         v.name = input.name().trim();
@@ -71,6 +75,7 @@ public class AdvantageService {
         v.cost = input.cost();
         v.active = input.active();
         v.benefitPolicy = policy;
+        v.additionalBenefits = List.copyOf(additionalBenefits);
         v.validitySeconds = input.validitySeconds();
         advantages.save(v);
         return DomainMapper.advantage(v);

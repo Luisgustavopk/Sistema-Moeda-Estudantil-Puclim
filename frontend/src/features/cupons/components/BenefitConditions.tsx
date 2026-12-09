@@ -28,6 +28,16 @@ export function BenefitConditions({
         </p>
       )}
       {benefit.gift && <p className="small muted">Brinde: {benefit.gift}</p>}
+      {benefit.additionalBenefits?.map((grant) => (
+        <p
+          className="small muted"
+          key={`${grant.key}-${grant.position}`}
+          data-additional-benefit={grant.type}
+        >
+          Adicional {grant.position + 1}: {grant.description}
+          {grant.value > 0 ? ` · ${number(grant.value)} Pucoins` : ''}
+        </p>
+      ))}
     </>
   )
 }

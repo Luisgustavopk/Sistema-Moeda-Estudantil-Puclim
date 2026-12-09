@@ -94,6 +94,58 @@ function validateAdvantage(input: AdvantageInput) {
     (!Number.isInteger(validity) || validity < 1 || validity > 31_536_000)
   )
     throw new ApiError('Informe um prazo válido de até 365 dias.')
+  const additions = input.additionalBenefits ?? []
+  if (additions.length > 20) throw new ApiError('Adicione no máximo 20 benefícios adicionais.')
+  const keys = new Set<string>()
+  const positions = new Set<number>()
+  let discount = 0
+  for (const addition of additions) {
+    if (
+      !addition.key ||
+      addition.key.length > 80 ||
+      !/^[A-Za-z0-9._:-]+$/.test(addition.key) ||
+      keys.has(addition.key) ||
+      !Number.isInteger(addition.position) ||
+      addition.position < 0 ||
+      positions.has(addition.position)
+    )
+      throw new ApiError('Verifique as chaves e posições dos benefícios adicionais.')
+    keys.add(addition.key)
+    positions.add(addition.position)
+    if (addition.type === 'BRINDE') {
+      if (!addition.gift?.trim() || addition.discountCoins != null || addition.cashbackCoins != null)
+        throw new ApiError('Informe somente a descrição do brinde adicional.')
+    } else if (addition.type === 'DESCONTO_EXTRA') {
+      if (
+        !Number.isSafeInteger(addition.discountCoins) ||
+        !addition.discountCoins ||
+        addition.discountCoins <= 0 ||
+        addition.discountCoins >= input.cost ||
+        addition.gift != null ||
+        addition.cashbackCoins != null
+      )
+        throw new ApiError('Informe somente um desconto adicional positivo em Pucoins.')
+      discount += addition.discountCoins
+    } else if (
+      !Number.isSafeInteger(addition.cashbackCoins) ||
+      !addition.cashbackCoins ||
+      addition.cashbackCoins <= 0 ||
+      addition.gift != null ||
+      addition.discountCoins != null
+    )
+      throw new ApiError('Informe somente um valor de cashback positivo em Pucoins.')
+  }
+  if (additions.some((addition, index) => addition.position !== index))
+    throw new ApiError('As posições dos benefícios adicionais devem seguir a ordem exibida.')
+  const policy = input.benefitPolicy
+  const policyDiscount =
+    policy?.type === 'DESCONTO_MOEDAS' || policy?.type === 'MERITO'
+      ? (policy.discountCoins ?? 0)
+      : policy?.type === 'PROGRESSIVA'
+        ? (policy.tiers?.at(-1)?.discountCoins ?? 0)
+        : 0
+  if (discount >= input.cost - policyDiscount)
+    throw new ApiError('Os descontos combinados devem manter o custo final positivo.')
 }
 
 export const demoApi: PuclimApi = {
@@ -387,8 +439,12 @@ export const demoApi: PuclimApi = {
           (value) => value.id === id && value.companyId === account.id,
         )
         if (!advantage) throw new ApiError('Vantagem não encontrada.', 404)
+        const additionalBenefits =
+          input.additionalBenefits ?? advantage.additionalBenefits ?? []
         if (
           input.cost !== advantage.cost ||
+          JSON.stringify(additionalBenefits) !==
+            JSON.stringify(advantage.additionalBenefits ?? []) ||
           (input.validitySeconds ?? null) !==
             (advantage.validitySeconds ?? null) ||
           (input.benefitPolicy &&
@@ -397,12 +453,15 @@ export const demoApi: PuclimApi = {
         )
           advantage.benefitVersion = (advantage.benefitVersion ?? 1) + 1
         Object.assign(advantage, input, {
+          additionalBenefits,
           validitySeconds: input.validitySeconds ?? null,
         })
         return advantage
       }
+      const additionalBenefits = input.additionalBenefits ?? []
       const advantage = {
         ...input,
+        additionalBenefits,
         id: crypto.randomUUID(),
         companyId: account.id,
         companyName: account.name,

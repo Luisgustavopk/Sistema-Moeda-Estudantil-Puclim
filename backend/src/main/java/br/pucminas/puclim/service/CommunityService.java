@@ -21,10 +21,11 @@ public class CommunityService {
     private final FinancialService finance;
     private final CouponRepository coupons;
     private final ProgressionService progression;
+    private final CashbackService cashbacks;
     private final ApplicationEventPublisher events;
     private final Clock clock;
-    public CommunityService(GamificationRepository db,AccountService identity,FinancialService finance,CouponRepository coupons,ProgressionService progression,ApplicationEventPublisher events,Clock clock) {
-        this.db=db;this.identity=identity;this.finance=finance;this.coupons=coupons;this.progression=progression;this.events=events;this.clock=clock;
+    public CommunityService(GamificationRepository db,AccountService identity,FinancialService finance,CouponRepository coupons,ProgressionService progression,CashbackService cashbacks,ApplicationEventPublisher events,Clock clock) {
+        this.db=db;this.identity=identity;this.finance=finance;this.coupons=coupons;this.progression=progression;this.cashbacks=cashbacks;this.events=events;this.clock=clock;
     }
     public List<GamificationResponses.Beneficiary> beneficiaries() {
         identity.require("ALUNO");
@@ -45,6 +46,7 @@ public class CommunityService {
         if(old!=null) {if(!old.beneficiary.id.equals(beneficiary.id)) throw new ApiException(409,"Cupom já doado a outra instituição.");return donationView(old);}
         Instant now=clock.instant().truncatedTo(ChronoUnit.MICROS);
         new RedemptionContext(c).donate(now);
+        cashbacks.invalidatePending(c.id,now);
         CouponDonation d=new CouponDonation();d.coupon=c;d.beneficiary=beneficiary;d.date=now;db.save(d);
         finance.entry(a,"DOACAO",0,"Doação: "+c.advantageName,beneficiary.account.name,null,d.id);
         progression.notify(a,"DOACAO","Vantagem doada",c.advantageName+" foi doada para "+beneficiary.account.name,d.id);

@@ -42,12 +42,14 @@ public class FinancialService {
     private final CoinTransferEmailTemplates transferEmails;
     private final org.springframework.context.ApplicationEventPublisher events;
     private final BenefitService benefits;
+    private final CashbackService cashbacks;
     private final Clock clock;
 
     public FinancialService(AccountService i, StudentRepository s, TeacherRepository t, AdvantageRepository v,
             CouponRepository c, LedgerEntryRepository l, SemesterCreditRepository sc, OperationRepository o,
             OutboxService n, CoinTransferEmailTemplates transferEmails,
-            org.springframework.context.ApplicationEventPublisher events, BenefitService benefits, Clock clock) {
+            org.springframework.context.ApplicationEventPublisher events, BenefitService benefits,
+            CashbackService cashbacks, Clock clock) {
         identity = i;
         students = s;
         teachers = t;
@@ -60,6 +62,7 @@ public class FinancialService {
         this.transferEmails = transferEmails;
         this.events = events;
         this.benefits = benefits;
+        this.cashbacks = cashbacks;
         this.clock = clock;
     }
 
@@ -200,6 +203,7 @@ public class FinancialService {
         new RedemptionContext(c).issue(now, advantage.validitySeconds);
         entry(studentAccount, "RESGATE", -c.cost, c.advantageName, c.companyName, null, c.id);
         coupons.save(c);
+        cashbacks.createPromises(c, benefit, now);
         remember(studentAccount, key, fp, "REDEEM", c.id);
         String detail = "Vantagem: " + c.advantageName + "\nEmpresa: " + c.companyName + "\nCódigo: " + c.code
                 + "\nData: " + c.date
@@ -257,6 +261,7 @@ public class FinancialService {
             throw ApiException.forbidden();
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         new RedemptionContext(c).confirm(now);
+        cashbacks.confirmUse(c.id, now);
         if (c.lifecycleManaged)
             events.publishEvent(new GamificationEvents.AdvantageConfirmed(c.student.id, c.id));
         return DomainMapper.coupon(c, now);
@@ -272,6 +277,7 @@ public class FinancialService {
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         if (!c.status.equals(RedemptionStatus.CANCELADO.name())) {
             new RedemptionContext(c).cancel(now);
+            cashbacks.invalidatePending(c.id, now);
             entry(student, "ESTORNO_RESGATE", c.cost, "Estorno: " + c.advantageName, c.companyName, null, c.id).date = now;
         }
         return DomainMapper.coupon(c, now);
@@ -280,7 +286,10 @@ public class FinancialService {
     public void expireCoupon(String code) {
         coupons.lockByCode(code).ifPresent(c -> {
             Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+            String previousStatus = c.status;
             new RedemptionContext(c).expire(now);
+            if (!previousStatus.equals(c.status) && c.status.equals(RedemptionStatus.EXPIRADO.name()))
+                cashbacks.invalidatePending(c.id, now);
         });
     }
 }

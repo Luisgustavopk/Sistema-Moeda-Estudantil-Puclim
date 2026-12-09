@@ -38,6 +38,15 @@ const benefitPolicySchema = z.object({
     .optional(),
 })
 
+const additionalBenefitSchema = z.object({
+  key: z.string().min(1).max(80).regex(/^[A-Za-z0-9._:-]+$/),
+  type: z.enum(['BRINDE', 'DESCONTO_EXTRA', 'CASHBACK']),
+  position: z.number().int().min(0).max(19),
+  discountCoins: coins.optional(),
+  gift: z.string().trim().max(200).optional(),
+  cashbackCoins: coins.optional(),
+})
+
 export const advantageSchema = z
   .object({
     name: z.string().trim().min(3, 'Informe o nome da vantagem.').max(100),
@@ -51,9 +60,10 @@ export const advantageSchema = z
     category: z.enum(['Alimentação', 'Material', 'Eventos', 'Descontos']),
     active: z.boolean(),
     benefitPolicy: benefitPolicySchema,
+    additionalBenefits: z.array(additionalBenefitSchema).max(20),
     validityDays,
   })
-  .superRefine(({ cost, benefitPolicy: policy }, ctx) => {
+  .superRefine(({ cost, benefitPolicy: policy, additionalBenefits }, ctx) => {
     const issue = (path: (string | number)[], message: string) =>
       ctx.addIssue({
         code: 'custom',
@@ -102,6 +112,62 @@ export const advantageSchema = z
         break
       }
     }
+
+    const keys = new Set<string>()
+    const positions = new Set<number>()
+    let extraDiscount = 0
+    for (const [index, item] of additionalBenefits.entries()) {
+      if (keys.has(item.key))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['additionalBenefits', index, 'key'],
+          message: 'Cada adicional precisa de uma chave única.',
+        })
+      keys.add(item.key)
+      if (positions.has(item.position))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['additionalBenefits', index, 'position'],
+          message: 'A posição de cada adicional precisa ser única.',
+        })
+      positions.add(item.position)
+      const addIssue = (field: string, message: string) =>
+        ctx.addIssue({
+          code: 'custom',
+          path: ['additionalBenefits', index, field],
+          message,
+        })
+      if (item.type === 'BRINDE') {
+        if (!item.gift?.trim() || item.discountCoins != null || item.cashbackCoins != null)
+          addIssue('gift', 'Informe somente a descrição do brinde.')
+      } else if (item.type === 'DESCONTO_EXTRA') {
+        if (!validDiscount(item.discountCoins) || item.gift != null || item.cashbackCoins != null)
+          addIssue('discountCoins', discountMessage)
+        extraDiscount += item.discountCoins ?? 0
+      } else if (item.cashbackCoins == null || item.gift != null || item.discountCoins != null) {
+        addIssue('cashbackCoins', 'Informe somente o valor positivo do cashback.')
+      }
+    }
+    additionalBenefits.forEach((item, index) => {
+      if (item.position !== index)
+        ctx.addIssue({
+          code: 'custom',
+          path: ['additionalBenefits', index, 'position'],
+          message: 'A posição deve acompanhar a ordem exibida.',
+        })
+    })
+    const policyDiscount =
+      policy.type === 'DESCONTO_MOEDAS' || policy.type === 'MERITO'
+        ? (policy.discountCoins ?? 0)
+        : policy.type === 'PROGRESSIVA'
+          ? (policy.tiers?.at(-1)?.discountCoins ?? 0)
+          : 0
+    if (extraDiscount >= cost - policyDiscount)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['additionalBenefits'],
+        message: 'Os descontos combinados devem manter o custo final positivo.',
+      })
   })
 
 export type AdvantageFormValues = z.infer<typeof advantageSchema>

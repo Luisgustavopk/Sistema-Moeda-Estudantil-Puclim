@@ -18,7 +18,7 @@ public final class DomainMapper {
 
     public static AdvantageResponse advantage(Advantage v) {
         return new AdvantageResponse(v.id, v.company.id, v.company.account.name, v.name, v.description, v.photo, v.category,
-                v.cost, v.active, v.policy(), v.validitySeconds);
+                v.cost, v.active, v.policy(), v.additionalBenefits, v.validitySeconds);
     }
 
     public static CouponResponse coupon(Coupon c, Instant now) {

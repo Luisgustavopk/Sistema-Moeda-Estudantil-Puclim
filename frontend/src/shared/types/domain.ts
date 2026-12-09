@@ -87,6 +87,25 @@ export interface BenefitPolicyConfig {
   tiers?: { minimumMerit: number; discountCoins: number }[]
 }
 
+export type AdditionalBenefitType = 'BRINDE' | 'DESCONTO_EXTRA' | 'CASHBACK'
+
+export interface AdditionalBenefitConfig {
+  key: string
+  type: AdditionalBenefitType
+  position: number
+  discountCoins?: number
+  gift?: string
+  cashbackCoins?: number
+}
+
+export interface GrantedAdditionalBenefit {
+  key: string
+  type: AdditionalBenefitType
+  position: number
+  value: number
+  description: string
+}
+
 export interface BenefitSnapshot {
   type: BenefitPolicyType
   version: number
@@ -96,6 +115,7 @@ export interface BenefitSnapshot {
   referencePrice?: number
   monetaryDiscount?: number
   gift?: string
+  additionalBenefits?: GrantedAdditionalBenefit[]
 }
 
 export interface RedemptionPreview {
@@ -118,6 +138,7 @@ export interface Advantage {
   cost: number
   active: boolean
   benefitPolicy?: BenefitPolicyConfig
+  additionalBenefits?: AdditionalBenefitConfig[]
   validitySeconds?: number | null
 }
 export type AdvantageInput = Pick<
@@ -129,6 +150,7 @@ export type AdvantageInput = Pick<
   | 'cost'
   | 'active'
   | 'benefitPolicy'
+  | 'additionalBenefits'
   | 'validitySeconds'
 >
 export interface Transaction {

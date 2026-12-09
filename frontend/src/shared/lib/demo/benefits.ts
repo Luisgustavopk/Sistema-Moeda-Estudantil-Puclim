@@ -30,6 +30,9 @@ export function demoBenefitPreview(
   advantage: DemoStore['advantages'][number],
 ): RedemptionPreview {
   const policy = advantage.benefitPolicy ?? { type: 'CUSTO_FIXO' }
+  const additionalBenefits: NonNullable<
+    RedemptionPreview['benefit']['additionalBenefits']
+  > = []
   const merit = (store.transactions[account.id] ?? [])
     .filter((entry) => entry.amount > 0 && eligibleCredits.has(entry.kind))
     .reduce((total, entry) => total + entry.amount, 0)
@@ -58,6 +61,40 @@ export function demoBenefitPreview(
       if (eligible) cost -= policy.discountCoins ?? 0
       break
   }
+  if (eligible) {
+    for (const additional of [...(advantage.additionalBenefits ?? [])].sort(
+      (left, right) => left.position - right.position,
+    )) {
+      if (additional.type === 'BRINDE') {
+        additionalBenefits.push({
+          key: additional.key,
+          type: additional.type,
+          position: additional.position,
+          value: 0,
+          description: additional.gift ?? '',
+        })
+      } else if (additional.type === 'DESCONTO_EXTRA') {
+        const discount = additional.discountCoins ?? 0
+        cost -= discount
+        additionalBenefits.push({
+          key: additional.key,
+          type: additional.type,
+          position: additional.position,
+          value: discount,
+          description: `Desconto adicional de ${discount} Pucoins`,
+        })
+      } else {
+        const cashback = additional.cashbackCoins ?? 0
+        additionalBenefits.push({
+          key: additional.key,
+          type: additional.type,
+          position: additional.position,
+          value: cashback,
+          description: `Cashback prometido de ${cashback} Pucoins`,
+        })
+      }
+    }
+  }
   return {
     balance: account.balance,
     eligible,
@@ -71,6 +108,7 @@ export function demoBenefitPreview(
       referencePrice: policy.referencePrice,
       monetaryDiscount,
       gift: policy.gift,
+      additionalBenefits,
     },
   }
 }
