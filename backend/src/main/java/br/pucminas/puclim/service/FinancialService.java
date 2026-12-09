@@ -187,7 +187,8 @@ public class FinancialService {
         if (!result.eligible())
             throw new ApiException(409, "Você ainda não atingiu o mérito exigido para este resgate.");
         var benefit = result.benefit();
-        if (quote != null && (benefit.version() != quote.version() || benefit.cost() != quote.cost()))
+        if (quote == null ? !benefit.additionalBenefits().isEmpty()
+                : benefit.version() != quote.version() || benefit.cost() != quote.cost())
             throw new ApiException(409, "As condições do resgate mudaram. Confira a prévia atualizada.");
         Student student = students.findById(studentAccount.id).orElseThrow(ApiException::missing);
         Coupon c = new Coupon();

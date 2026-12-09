@@ -1,6 +1,7 @@
 package br.pucminas.puclim.integration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import java.util.ArrayList;
@@ -36,7 +37,10 @@ class BenefitDecoratorIntegrationTest extends AbstractDatabaseTest {
         var firstOrder = List.of(gift("gift-1", 0), discount("discount-1", 1));
         var firstConfiguration = new HashMap<>(configured(advantage, firstOrder));
         firstConfiguration.put("benefitPolicy", Map.of("type", "DESCONTO_MOEDAS", "discountCoins", 20));
-        owner.client().ok("PUT", path, firstConfiguration);
+        var saved = owner.client().ok("PUT", path, firstConfiguration);
+        var savedAdditions = saved.path("additionalBenefits");
+        assertFalse(savedAdditions.get(0).has("discountCoins"));
+        assertFalse(savedAdditions.get(1).has("gift"));
 
         var preview = student.ok("GET", path + "/resgates/previa", null);
         assertEquals(70, preview.path("benefit").path("cost").asLong());
@@ -82,6 +86,7 @@ class BenefitDecoratorIntegrationTest extends AbstractDatabaseTest {
                 configured(advantage, List.of(cashback("cashback-1", 0, 15))));
         String key = UUID.randomUUID().toString();
         var preview = student.ok("GET", "/vantagens/" + advantage.id() + "/resgates/previa", null);
+        student.result(student.call("POST", "/vantagens/" + advantage.id() + "/resgates", Map.of(), key), 409);
         var issued = redeem(student, "/vantagens/" + advantage.id(), preview, key);
         var replay = redeem(student, "/vantagens/" + advantage.id(), preview, key);
         assertEquals(issued.path("id"), replay.path("id"));
@@ -114,7 +119,7 @@ class BenefitDecoratorIntegrationTest extends AbstractDatabaseTest {
         owner.client().ok("PUT", path, configured(advantage,
                 List.of(cashback("A", 0, 5), cashback("a", 1, 10))));
 
-        var issued = data.redeem(fixture.student(), advantage);
+        var issued = redeemWithPreview(fixture.student().client(), advantage);
         assertGrantOrder(issued, "A", "a");
         assertEquals(Map.of("A", 5L, "a", 10L), jdbc.query(
                 "select additional_key, amount from cashback_promises where coupon_id = ?",
@@ -142,7 +147,7 @@ class BenefitDecoratorIntegrationTest extends AbstractDatabaseTest {
         }
         owner.client().ok("PUT", "/vantagens/" + advantage.id(), configured(advantage, additions));
 
-        var issued = data.redeem(fixture.student(), advantage);
+        var issued = redeemWithPreview(fixture.student().client(), advantage);
         var stored = owner.client().ok("GET", "/cupons/" + issued.path("code").asString(), null);
         assertGrantOrder(stored, keys.toArray(String[]::new));
         for (var grant : stored.path("benefit").path("additionalBenefits"))
@@ -206,16 +211,16 @@ class BenefitDecoratorIntegrationTest extends AbstractDatabaseTest {
         owner.client().ok("PUT", "/vantagens/" + advantage.id(),
                 configured(advantage, List.of(cashback("cashback-1", 0, 5))));
 
-        var donated = data.redeem(fixture.student(), advantage);
+        var donated = redeemWithPreview(student, advantage);
         student.ok("POST", "/gamificacao/cupons/" + donated.path("code").asString() + "/doar",
                 Map.of("beneficiaryId", beneficiary.id()));
         assertEquals("INVALIDADO", promiseStatus(donated.path("id").asString()));
 
-        var canceled = data.redeem(fixture.student(), advantage);
+        var canceled = redeemWithPreview(student, advantage);
         student.ok("POST", "/cupons/" + canceled.path("code").asString() + "/cancelar", null);
         assertEquals("INVALIDADO", promiseStatus(canceled.path("id").asString()));
 
-        var expired = data.redeem(fixture.student(), advantage);
+        var expired = redeemWithPreview(student, advantage);
         jdbc.update("update coupons set expires_at=UTC_TIMESTAMP(6)-interval 1 second where id=?",
                 expired.path("id").asString());
         jobs.run();
@@ -240,6 +245,13 @@ class BenefitDecoratorIntegrationTest extends AbstractDatabaseTest {
 
     private Map<String, Object> cashback(String key, int position, long amount) {
         return Map.of("key", key, "type", "CASHBACK", "position", position, "cashbackCoins", amount);
+    }
+
+    private JsonNode redeemWithPreview(br.pucminas.puclim.support.ApiTestClient student, TestAdvantage advantage)
+            throws Exception {
+        String path = "/vantagens/" + advantage.id();
+        var preview = student.ok("GET", path + "/resgates/previa", null);
+        return redeem(student, path, preview, UUID.randomUUID().toString());
     }
 
     private JsonNode redeem(br.pucminas.puclim.support.ApiTestClient student, String path, JsonNode preview,
